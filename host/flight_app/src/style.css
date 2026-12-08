@@ -1,0 +1,1346 @@
+:root {
+  --holo-cyan: #58f0ff;
+  --holo-cyan-mid: rgba(88, 240, 255, 0.45);
+  --holo-cyan-line: rgba(88, 240, 255, 0.28);
+  --holo-violet: #9a8cff;
+  --holo-mint: #4effb4;
+  --holo-amber: #ffba42;
+  --holo-red: #ff3e64;
+  --text-main: #dff8ff;
+  --text-dim: rgba(132, 206, 232, 0.68);
+  --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --display: 'Orbitron', 'Rajdhani', 'Noto Sans SC', sans-serif;
+  --ui: 'Rajdhani', 'Noto Sans SC', system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html,
+body,
+#app {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #02050b;
+  color: var(--text-main);
+  font-family: var(--mono);
+}
+
+.cockpit-root {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.world-gl-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+.main-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: crosshair;
+  background: transparent;
+}
+
+/* ==================== CRISP 1PX HOLOGRAPHIC SVG ICONS ==================== */
+.sc-ico {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  opacity: 0.92;
+  filter: drop-shadow(0 0 4px rgba(88, 240, 255, 0.45));
+}
+
+.sc-ico.sm {
+  width: 10px;
+  height: 10px;
+}
+
+/* ==================== OVERHEAD CANOPY STRUT + WARNING MATRIX ==================== */
+.overhead-bar {
+  position: absolute;
+  top: 6px;
+  left: 22px;
+  right: 22px;
+  z-index: 22;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.overhead-cluster {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+  flex-shrink: 0;
+}
+
+.pulse-pip {
+  width: 4.5px;
+  height: 4.5px;
+  border-radius: 50%;
+  background: var(--holo-cyan);
+  box-shadow: 0 0 7px var(--holo-cyan);
+}
+
+.ship-code {
+  font-family: var(--display);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: rgba(230, 251, 255, 0.92);
+}
+
+.meta-chip {
+  font-size: 8.5px;
+  letter-spacing: 0.08em;
+  color: var(--holo-cyan);
+  padding-left: 7px;
+  border-left: 1px solid rgba(88, 240, 255, 0.22);
+}
+
+.meta-chip.dim {
+  color: var(--text-dim);
+}
+
+/* Explicit Cockpit Warning Annunciator Row embedded cleanly along the overhead strut */
+.overhead-warnings {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+
+.warn-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1.5px 6px;
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: rgba(112, 152, 174, 0.28);
+  border-bottom: 1px solid rgba(88, 240, 255, 0.08);
+  transition: all 0.12s ease;
+  white-space: nowrap;
+}
+
+.warn-tag.alert.lit {
+  color: #ff6284;
+  border-bottom-color: var(--holo-red);
+  text-shadow: 0 0 10px rgba(255, 62, 100, 0.85);
+  animation: warn-strobe 0.5s infinite alternate;
+}
+
+.warn-tag.warn.lit {
+  color: #ffd06b;
+  border-bottom-color: var(--holo-amber);
+  text-shadow: 0 0 10px rgba(255, 186, 66, 0.75);
+}
+
+.warn-tag.info.lit {
+  color: var(--holo-cyan);
+  border-bottom-color: var(--holo-cyan);
+  text-shadow: 0 0 8px rgba(88, 240, 255, 0.7);
+}
+
+@keyframes warn-strobe {
+  from {
+    opacity: 0.6;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.strut-btn {
+  appearance: none;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgba(88, 240, 255, 0.2);
+  color: rgba(154, 212, 234, 0.76);
+  font-family: var(--mono);
+  font-size: 8.5px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  padding: 2px 4px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.strut-btn:hover,
+.strut-btn.active {
+  border-bottom-color: var(--holo-cyan);
+  color: #ffffff;
+  text-shadow: 0 0 8px rgba(88, 240, 255, 0.6);
+}
+
+.strut-btn.accent {
+  border-bottom-color: rgba(154, 140, 255, 0.48);
+  color: #c2b8ff;
+}
+
+/* ==================== SINGLE-LINE FLOATING RADIO SUBTITLE ==================== */
+.radio-toast {
+  position: absolute;
+  top: 52px;
+  left: 50%;
+  transform: translate(-50%, -6px);
+  z-index: 18;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 10px 4px;
+  background: transparent;
+  border-bottom: 1px solid rgba(88, 240, 255, 0.3);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s ease, transform 0.22s ease;
+  white-space: nowrap;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.95);
+}
+
+.radio-toast.visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.radio-toast[data-tone='WARN'] {
+  border-bottom-color: rgba(255, 62, 100, 0.78);
+}
+
+.radio-toast[data-tone='KILL'] {
+  border-bottom-color: rgba(255, 186, 66, 0.78);
+}
+
+.radio-eq {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 9px;
+}
+
+.radio-eq i {
+  display: block;
+  width: 1.5px;
+  height: 4px;
+  background: var(--holo-cyan);
+  animation: eq-bounce 0.65s infinite alternate ease-in-out;
+}
+
+.radio-eq i:nth-child(2) {
+  animation-delay: 0.14s;
+}
+.radio-eq i:nth-child(3) {
+  animation-delay: 0.26s;
+}
+.radio-eq i:nth-child(4) {
+  animation-delay: 0.08s;
+}
+
+@keyframes eq-bounce {
+  from {
+    height: 2px;
+    opacity: 0.35;
+  }
+  to {
+    height: 9px;
+    opacity: 1;
+  }
+}
+
+.radio-speaker {
+  font-family: var(--display);
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--holo-cyan);
+}
+
+.radio-toast[data-tone='WARN'] .radio-speaker {
+  color: #ff6e8a;
+}
+
+.radio-toast[data-tone='KILL'] .radio-speaker {
+  color: var(--holo-amber);
+}
+
+.radio-text {
+  font-family: var(--ui);
+  font-size: 11px;
+  font-weight: 500;
+  color: #e4f8ff;
+}
+
+/* ==================== TRUE WIDE-ANGLE FISHEYE 3D COCKPIT STAGE ==================== */
+/*
+ * Low perspective (640px) + inward transform-origin makes the OUTER edges of both side wings
+ * swing TOWARD the pilot (+Z) and physically flare LARGER like real wide-angle helmet/cockpit optics!
+ */
+.holo-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 14;
+  pointer-events: none;
+  perspective: 760px;
+  perspective-origin: 50% 48%;
+  --sway-x: 0px;
+  --sway-y: 0px;
+  transition: opacity 0.25s ease;
+}
+
+.holo-stage.collapsed {
+  opacity: 0;
+}
+
+.holo-stage.collapsed .sc-wing,
+.holo-stage.collapsed .diegetic-radar-screen {
+  pointer-events: none;
+}
+
+/* Open-line Star Citizen Wings utilizing full vertical viewport height with calibrated fisheye flare! */
+.sc-wing {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 12px 13px 10px;
+  background: transparent;
+  pointer-events: auto;
+  transform-style: preserve-3d;
+  transition: transform 0.08s linear;
+  text-shadow: 0 0 8px rgba(2, 12, 24, 0.9);
+}
+
+/* LEFT WING: Anchored at RIGHT (inner) edge -> outer left edge swings +Z and flares 1.15x while staying cleanly inside x > 24px! */
+.sc-wing.left {
+  left: clamp(58px, 6.8vw, 102px);
+  top: 14%;
+  height: 48vh;
+  min-height: 310px;
+  max-height: 440px;
+  width: clamp(195px, 17.2vw, 250px);
+  border-top: 1px solid rgba(88, 240, 255, 0.38);
+  border-right: 1px solid rgba(88, 240, 255, 0.28);
+  transform-origin: right center;
+  transform: translate3d(var(--sway-x), var(--sway-y), 0) rotateY(23deg) rotateX(2deg);
+}
+
+/* RIGHT WING: Anchored at LEFT (inner) edge -> outer right edge swings +Z and flares 1.16x while staying cleanly inside x < width - 24px! */
+.sc-wing.right {
+  right: clamp(58px, 7.1vw, 106px);
+  top: 14%;
+  height: 64vh;
+  min-height: 390px;
+  max-height: 580px;
+  width: clamp(210px, 18.6vw, 270px);
+  border-top: 1px solid rgba(88, 240, 255, 0.38);
+  border-left: 1px solid rgba(88, 240, 255, 0.28);
+  transform-origin: left center;
+  transform: translate3d(var(--sway-x), var(--sway-y), 0) rotateY(-23deg) rotateX(1.5deg);
+}
+
+/* Open bottom bracket end-ticks (NOT closed box!) */
+.sc-wing.left::after {
+  content: '';
+  position: absolute;
+  right: -1px;
+  bottom: 0;
+  width: 28px;
+  height: 1px;
+  background: rgba(88, 240, 255, 0.32);
+  pointer-events: none;
+}
+
+.sc-wing.right::after {
+  content: '';
+  position: absolute;
+  left: -1px;
+  bottom: 0;
+  width: 28px;
+  height: 1px;
+  background: rgba(88, 240, 255, 0.32);
+  pointer-events: none;
+}
+
+.sc-wing-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-family: var(--display);
+  font-size: 7.5px;
+  letter-spacing: 0.14em;
+  color: rgba(138, 218, 242, 0.62);
+}
+
+.sc-state-txt {
+  font-family: var(--mono);
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: var(--holo-mint);
+}
+
+.sc-state-txt.warn {
+  color: var(--holo-amber);
+}
+
+.sc-state-txt.alert {
+  color: #ff5678;
+  text-shadow: 0 0 10px rgba(255, 62, 100, 0.85);
+  animation: warn-strobe 0.5s infinite alternate;
+}
+
+/* ==================== LEFT WING: INTEGRITY + BOOST/THR + MODE PILLS ==================== */
+.sc-integrity {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.sc-line-stat {
+  display: grid;
+  grid-template-columns: 52px 1fr 24px;
+  align-items: center;
+  gap: 8px;
+  font-size: 8px;
+  letter-spacing: 0.08em;
+  color: var(--text-dim);
+}
+
+.sc-stat-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: rgba(180, 234, 250, 0.85);
+}
+
+.sc-line-stat em {
+  font-style: normal;
+  text-align: right;
+  font-weight: 600;
+  color: rgba(232, 250, 255, 0.92);
+}
+
+.sc-hair-track {
+  height: 2px;
+  background: rgba(88, 240, 255, 0.15);
+}
+
+.sc-hair-fill {
+  height: 100%;
+  transition: width 0.12s ease;
+}
+
+.sc-hair-fill.shld {
+  background: var(--holo-cyan);
+  box-shadow: 0 0 8px rgba(88, 240, 255, 0.8);
+}
+
+.sc-hair-fill.hull {
+  background: linear-gradient(90deg, #ff4b72, #eafcff);
+}
+
+/* Star Citizen Centerpiece: Tall White-to-Red BOOST Pillar + Red THR Rail */
+.sc-boost-zone {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 14px;
+  padding: 12px 12px 12px 0;
+}
+
+.sc-boost-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+}
+
+.sc-boost-ico {
+  color: var(--holo-cyan);
+  display: inline-flex;
+}
+
+.sc-boost-readout {
+  font-size: 13px;
+  font-weight: 600;
+  color: #f0fdff;
+  letter-spacing: 0.04em;
+}
+
+.sc-thr-pct {
+  font-size: 8.5px;
+  font-weight: 600;
+  color: var(--text-dim);
+}
+
+.sc-thr-pct.ab {
+  color: var(--holo-red);
+  text-shadow: 0 0 8px rgba(255, 62, 100, 0.8);
+}
+
+.sc-boost-pair {
+  display: flex;
+  align-items: stretch;
+  gap: 16px;
+  height: clamp(130px, 23vh, 210px);
+}
+
+.sc-col-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.sc-col-lbl {
+  font-size: 7.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: rgba(154, 224, 248, 0.8);
+}
+
+.sc-col-lbl.thr {
+  color: #ff587a;
+}
+
+.sc-boost-pillar {
+  position: relative;
+  flex: 1;
+  width: 12px;
+  background: rgba(88, 240, 255, 0.08);
+  overflow: hidden;
+}
+
+.sc-boost-fill {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: linear-gradient(0deg, #ff3e64 0%, #ff3e64 26%, #ffffff 30%, #e4fbff 100%);
+  box-shadow: 0 0 12px rgba(255, 255, 255, 0.45);
+  transition: height 0.08s linear;
+}
+
+.sc-boost-fill.low {
+  background: var(--holo-red);
+}
+
+.sc-thr-rail {
+  position: relative;
+  flex: 1;
+  width: 14px;
+  cursor: ns-resize;
+}
+
+.sc-thr-rail::before {
+  content: '';
+  position: absolute;
+  left: 6px;
+  top: 0;
+  bottom: 0;
+  width: 1.5px;
+  background: rgba(255, 62, 100, 0.28);
+}
+
+.sc-thr-ab {
+  position: absolute;
+  top: 16%;
+  left: 2px;
+  right: 2px;
+  height: 1px;
+  background: var(--holo-red);
+}
+
+.sc-thr-fill {
+  position: absolute;
+  bottom: 0;
+  left: 5.5px;
+  width: 2.5px;
+  background: #ff4468;
+  box-shadow: 0 0 8px rgba(255, 68, 104, 0.75);
+  pointer-events: none;
+}
+
+.sc-thr-fill.ab {
+  background: #ff2a54;
+  box-shadow: 0 0 12px rgba(255, 42, 84, 0.95);
+}
+
+.sc-thr-caret {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: #ffffff;
+  pointer-events: none;
+}
+
+.sc-mode-strip {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+}
+
+.sc-pill {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  background: transparent;
+  border: 1px solid rgba(88, 240, 255, 0.26);
+  color: rgba(146, 212, 236, 0.68);
+  font-family: var(--mono);
+  font-size: 7.5px;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  padding: 4px 2px;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.sc-pill em {
+  font-style: normal;
+  color: #eafcff;
+}
+
+.sc-pill:hover {
+  border-color: var(--holo-cyan);
+  color: #ffffff;
+}
+
+.sc-pill.active {
+  border-color: var(--holo-cyan);
+  color: #ffffff;
+  text-shadow: 0 0 8px rgba(88, 240, 255, 0.75);
+}
+
+.sc-pill.active-warn {
+  border-color: var(--holo-amber);
+  color: var(--holo-amber);
+}
+
+.sc-pill.arm.armed {
+  border-color: rgba(255, 62, 100, 0.78);
+  color: #ff829c;
+}
+
+/* ==================== LOWER-LEFT FLAT 2D PLANAR RADAR (BACKGROUND-FREE!) ==================== */
+.diegetic-radar-screen {
+  position: absolute;
+  left: clamp(22px, 2.4vw, 38px);
+  bottom: 18px;
+  width: clamp(188px, 15.5vw, 224px);
+  height: clamp(196px, 24vh, 232px);
+  display: flex;
+  flex-direction: column;
+  padding: 2px 4px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  pointer-events: auto;
+  transform: none;
+}
+
+.diegetic-radar-screen.alert .scr-tag {
+  color: var(--holo-red);
+  text-shadow: 0 0 8px rgba(255, 62, 100, 0.8);
+}
+
+.screen-recess-header,
+.screen-recess-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 7.5px;
+  letter-spacing: 0.1em;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
+}
+
+.scr-tag {
+  font-family: var(--display);
+  color: rgba(136, 224, 248, 0.78);
+}
+
+.scr-btns {
+  display: flex;
+  gap: 8px;
+}
+
+.disc-btn {
+  appearance: none;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgba(88, 240, 255, 0.28);
+  color: var(--holo-cyan);
+  font-family: var(--mono);
+  font-size: 7.5px;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.disc-btn:hover {
+  color: #ffffff;
+  border-bottom-color: #ffffff;
+}
+
+.screen-projection-well {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin: 2px 0;
+  overflow: visible;
+  background: transparent;
+}
+
+.screen-projection-well canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: pointer;
+}
+
+.screen-scan-overlay {
+  display: none;
+}
+
+.scr-lock {
+  color: var(--holo-amber);
+  font-weight: 600;
+}
+
+.scr-dist {
+  color: var(--holo-cyan);
+}
+
+/* ==================== RIGHT WING: ICON + OPEN-LINE WEAPONS & DEVICES ==================== */
+.sc-right-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  padding-top: 8px;
+}
+
+.sc-col-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.sc-item {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 2px 0 3px;
+  background: transparent;
+  border: none;
+  text-align: left;
+  font-family: var(--mono);
+  color: rgba(168, 226, 246, 0.78);
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.sc-item:hover {
+  color: #ffffff;
+}
+
+.sc-item.active .sc-item-name,
+.sc-item.active .sc-item-num,
+.sc-item.active .sc-ico {
+  color: #ffffff;
+  text-shadow: 0 0 8px rgba(88, 240, 255, 0.75);
+}
+
+.sc-item-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+}
+
+.sc-item-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.sc-item-name {
+  font-size: 7.5px;
+  font-weight: 500;
+  letter-spacing: 0.07em;
+  white-space: nowrap;
+}
+
+.sc-item-num {
+  font-size: 9px;
+  font-weight: 600;
+  color: rgba(232, 251, 255, 0.92);
+}
+
+.sc-item-bar {
+  height: 2px;
+  background: rgba(88, 240, 255, 0.15);
+}
+
+.sc-item-fill {
+  height: 100%;
+  background: rgba(88, 240, 255, 0.65);
+  transition: width 0.1s linear;
+}
+
+.sc-item.active .sc-item-fill {
+  background: var(--holo-cyan);
+  box-shadow: 0 0 8px rgba(88, 240, 255, 0.88);
+}
+
+.sc-item-fill.dev {
+  background: var(--holo-violet);
+}
+
+.sc-item-fill.warn {
+  background: var(--holo-amber);
+}
+
+.sc-item.fire .sc-item-name,
+.sc-item.fire .sc-ico {
+  color: #ff7c98;
+}
+
+.sc-item-fill.fire {
+  background: var(--holo-red);
+}
+
+/* Bottom-right Star Citizen vertical HYD/CAP pillars + icon hollow pills */
+.sc-right-footer {
+  display: grid;
+  grid-template-columns: 46px 1fr;
+  gap: 10px;
+  align-items: end;
+}
+
+.sc-vbar-pair {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+}
+
+.sc-vbar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  font-size: 7px;
+  letter-spacing: 0.08em;
+  color: var(--text-dim);
+}
+
+.sc-vbar-track {
+  position: relative;
+  width: 5.5px;
+  height: 30px;
+  background: rgba(88, 240, 255, 0.12);
+}
+
+.sc-vbar-fill {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: #ffffff;
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.55);
+}
+
+.sc-vbar-fill.cap {
+  background: var(--holo-cyan);
+  box-shadow: 0 0 8px rgba(88, 240, 255, 0.65);
+}
+
+.sc-footer-pills {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+
+/* ==================== RESTORE TRIGGER & KNEEBOARD HELP ==================== */
+.hud-restore-btn {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translate(-50%, 20px);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 18;
+  padding: 4px 16px;
+  background: rgba(3, 10, 18, 0.68);
+  border: none;
+  border-bottom: 1px solid var(--holo-cyan);
+  color: var(--holo-cyan);
+  font-family: var(--ui);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.hud-restore-btn.visible {
+  transform: translate(-50%, 0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.help-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(2, 6, 12, 0.8);
+  backdrop-filter: blur(8px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
+}
+
+.help-overlay.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.help-card {
+  width: min(700px, calc(100vw - 32px));
+  background: rgba(4, 11, 20, 0.94);
+  border-top: 1px solid var(--holo-cyan);
+  border-bottom: 1px solid rgba(88, 240, 255, 0.3);
+  padding: 20px 24px;
+}
+
+.help-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  border-bottom: 1px solid rgba(88, 240, 255, 0.16);
+  padding-bottom: 12px;
+  margin-bottom: 16px;
+}
+
+.help-kicker {
+  font-family: var(--display);
+  font-size: 9.5px;
+  letter-spacing: 0.16em;
+  color: var(--holo-cyan);
+  margin-bottom: 4px;
+}
+
+.help-header h2 {
+  font-family: var(--ui);
+  font-size: 20px;
+  font-weight: 700;
+  color: #ebfbff;
+}
+
+.help-close {
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  background: transparent;
+  border: 1px solid rgba(88, 240, 255, 0.25);
+  color: #93bed4;
+  cursor: pointer;
+}
+
+.help-close:hover {
+  border-color: var(--holo-red);
+  color: #ffffff;
+}
+
+.help-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+
+.help-section h3 {
+  font-family: var(--display);
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+  color: var(--holo-violet);
+  margin-bottom: 10px;
+}
+
+.help-section ul {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.help-section li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #b7d2e0;
+  font-family: var(--ui);
+}
+
+.help-section kbd {
+  padding: 1px 6px;
+  background: transparent;
+  border: 1px solid rgba(88, 240, 255, 0.34);
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--holo-cyan);
+  white-space: nowrap;
+}
+
+.help-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(88, 240, 255, 0.14);
+}
+
+/* Narrow-pane adaptation preserving fisheye outer flare without overlap */
+@media (max-width: 1180px) {
+  .overhead-warnings {
+    gap: 3px;
+  }
+  .warn-tag {
+    font-size: 7px;
+    padding: 1px 3px;
+  }
+  .sc-wing.left {
+    left: 48px;
+    width: 186px;
+    height: 46vh;
+    transform: translate3d(var(--sway-x), var(--sway-y), 0) rotateY(17deg) rotateX(2deg);
+  }
+  .diegetic-radar-screen {
+    left: 18px;
+    bottom: 14px;
+    width: 180px;
+    height: 188px;
+    transform: none;
+  }
+  .sc-wing.right {
+    right: 48px;
+    width: 198px;
+    height: 60vh;
+    transform: translate3d(var(--sway-x), var(--sway-y), 0) rotateY(-17deg) rotateX(1.5deg);
+  }
+}
+
+@media (max-width: 960px) {
+  .overhead-warnings {
+    display: none;
+  }
+  .help-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ==================== NYXCUBE STICKS3 HARDWARE & AXIS BINDING UI ==================== */
+.pulse-pip.online {
+  background: var(--holo-mint);
+  box-shadow: 0 0 9px var(--holo-mint);
+}
+
+.strut-btn.stick-chip {
+  color: rgba(154, 212, 234, 0.72);
+  border-bottom-color: rgba(88, 240, 255, 0.22);
+}
+
+.strut-btn.stick-chip.online {
+  color: var(--holo-mint);
+  border-bottom-color: rgba(78, 255, 180, 0.65);
+  text-shadow: 0 0 8px rgba(78, 255, 180, 0.45);
+}
+
+.strut-btn.exit-btn {
+  color: #ffc370;
+  border-bottom-color: rgba(255, 186, 66, 0.48);
+  padding: 2px 6px;
+}
+
+.strut-btn.exit-btn:hover {
+  color: #ffffff;
+  border-bottom-color: var(--holo-amber);
+  text-shadow: 0 0 9px rgba(255, 186, 66, 0.75);
+}
+
+/* Center Blue Trigger Highlight for StickS3 BtnA (Single-Click Fire / Double-Click Boost) */
+.sc-item.blue-btn-a {
+  border-bottom-color: rgba(53, 184, 255, 0.78);
+  background: linear-gradient(90deg, rgba(24, 138, 255, 0.22), rgba(14, 72, 146, 0.1));
+}
+
+.sc-item.blue-btn-a .sc-item-name {
+  color: #8ee8ff;
+}
+
+.sc-item.blue-btn-a.btna-flash {
+  background: linear-gradient(90deg, rgba(64, 224, 255, 0.55), rgba(32, 140, 255, 0.3));
+  box-shadow: 0 0 18px rgba(56, 220, 255, 0.85);
+}
+
+.sc-item.blue-btn-a.boost-locked {
+  border-bottom-color: var(--holo-amber);
+  box-shadow: 0 0 14px rgba(255, 186, 66, 0.45);
+}
+
+.axis-card {
+  width: min(640px, calc(100vw - 32px));
+}
+
+.axis-hdr-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.axis-link-badge {
+  font-family: var(--mono);
+  font-size: 10px;
+  padding: 3px 9px;
+  border: 1px solid rgba(88, 240, 255, 0.28);
+  color: var(--text-dim);
+}
+
+.axis-link-badge.online {
+  border-color: rgba(78, 255, 180, 0.65);
+  color: var(--holo-mint);
+  text-shadow: 0 0 8px rgba(78, 255, 180, 0.45);
+}
+
+.axis-top-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.axis-preset-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.axis-row-lbl {
+  font-family: var(--ui);
+  font-size: 12px;
+  color: var(--text-dim);
+  min-width: 58px;
+}
+
+.axis-preset-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.axis-pill {
+  appearance: none;
+  background: rgba(8, 20, 34, 0.72);
+  border: 1px solid rgba(88, 240, 255, 0.26);
+  color: #a9d5e8;
+  font-family: var(--ui);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 4px 10px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.axis-pill:hover {
+  border-color: var(--holo-cyan);
+  color: #ffffff;
+}
+
+.axis-pill.active {
+  background: rgba(44, 242, 255, 0.16);
+  border-color: var(--holo-cyan);
+  color: #ffffff;
+  box-shadow: 0 0 10px rgba(88, 240, 255, 0.25);
+}
+
+.axis-pill.accent {
+  border-color: rgba(154, 140, 255, 0.5);
+  color: #d2c9ff;
+}
+
+.axis-pill.warn {
+  border-color: rgba(255, 186, 66, 0.55);
+  color: #ffd37a;
+}
+
+.axis-bind-table {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.axis-bind-row {
+  display: grid;
+  grid-template-columns: 124px 1fr 94px;
+  gap: 10px;
+  align-items: center;
+}
+
+.axis-name {
+  font-family: var(--ui);
+  font-size: 12.5px;
+  color: #d5f2ff;
+}
+
+.axis-select {
+  appearance: none;
+  background: rgba(6, 16, 28, 0.92);
+  border: 1px solid rgba(88, 240, 255, 0.3);
+  color: #e6f9ff;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+
+.axis-inv-btn {
+  appearance: none;
+  background: rgba(8, 20, 34, 0.85);
+  border: 1px solid rgba(88, 240, 255, 0.32);
+  color: var(--holo-cyan);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 6px 8px;
+  cursor: pointer;
+}
+
+.axis-inv-btn.inverted {
+  border-color: rgba(255, 186, 66, 0.72);
+  color: var(--holo-amber);
+  background: rgba(255, 186, 66, 0.12);
+}
+
+.axis-sliders {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.axis-slider-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-family: var(--ui);
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+
+.axis-slider-row input[type='range'] {
+  width: 100%;
+  accent-color: var(--holo-cyan);
+}
+
+.axis-slider-row em {
+  font-style: normal;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--holo-cyan);
+}
+
+.axis-live-box {
+  padding: 10px 12px;
+  background: rgba(3, 10, 20, 0.86);
+  border: 1px solid rgba(88, 240, 255, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.axis-live-title {
+  font-family: var(--ui);
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.axis-meter-row {
+  display: grid;
+  grid-template-columns: 78px 1fr 56px;
+  gap: 10px;
+  align-items: center;
+  font-family: var(--ui);
+  font-size: 11.5px;
+  color: #cceeff;
+}
+
+.axis-meter-row em {
+  font-style: normal;
+  font-family: var(--mono);
+  font-size: 11px;
+  text-align: right;
+  color: var(--holo-cyan);
+}
+
+.axis-meter-track {
+  position: relative;
+  height: 8px;
+  background: rgba(88, 240, 255, 0.1);
+  border: 1px solid rgba(88, 240, 255, 0.22);
+  overflow: hidden;
+}
+
+.axis-meter-mid {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.45);
+}
+
+.axis-meter-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 0%;
+  background: linear-gradient(90deg, #35b8ff, #58f0ff);
+  box-shadow: 0 0 8px rgba(88, 240, 255, 0.7);
+}

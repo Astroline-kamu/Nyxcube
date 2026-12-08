@@ -1,0 +1,6 @@
+opencv-contrib-python
+mediapipe
+pyserial
+fastapi
+uvicorn[standard]
+numpy

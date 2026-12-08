@@ -1,0 +1,1777 @@
+<!DOCTYPE html>
+<!--
+  Copyright (c) 2026 Niyredra All rights reserved.
+
+  @date: 12/04/2026, 06:10 PM
+  @author: Niyredra <Astroline_kamu@outlook.com>
+
+  https://niyredra.com
+
+  在下Niyredra，全宇宙最凶狠的龙！
+  嗷～
+-->
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NyxCube-50 · SHUNCCM 实时视觉视图与遥测数据台</title>
+  <style>
+    :root {
+      --bg: #06090f;
+      --panel: #0e1420;
+      --panel-2: #0a101a;
+      --border: #1d2a3d;
+      --cyan: #2cf2ff;
+      --green: #30f28b;
+      --gold: #ffcb45;
+      --red: #ff5566;
+      --text: #e4eef9;
+      --muted: #7a8da6;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: radial-gradient(circle at 25% 15%, #101c2d 0%, var(--bg) 68%);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", ui-monospace, Menlo, monospace;
+      min-height: 100vh;
+      padding: 0 18px 20px;
+    }
+    .topbar {
+      max-width: 1460px;
+      margin: 0 auto 14px;
+      min-height: 54px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      border-bottom: 1px solid var(--border);
+      padding: 8px 0;
+    }
+    .nav-left, .nav-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      font-weight: 700;
+      font-size: 14px;
+      letter-spacing: 0.06em;
+      color: var(--cyan);
+    }
+    .nav-tabs {
+      display: inline-flex;
+      background: #080d15;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 3px;
+      gap: 4px;
+    }
+    .nav-tab {
+      text-decoration: none;
+      color: var(--muted);
+      font-size: 12px;
+      padding: 4px 11px;
+      border-radius: 999px;
+      transition: 0.15s ease;
+    }
+    .nav-tab:hover { color: var(--text); }
+    .nav-tab.active {
+      background: rgba(44, 242, 255, 0.14);
+      color: var(--cyan);
+      border: 1px solid rgba(44, 242, 255, 0.35);
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #121b2a;
+      border: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--text);
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--red);
+      box-shadow: 0 0 8px var(--red);
+    }
+    .dot.on {
+      background: var(--green);
+      box-shadow: 0 0 10px var(--green);
+    }
+    .main-grid {
+      max-width: 1460px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: minmax(520px, 1fr) 390px;
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 1080px) {
+      .main-grid { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45);
+    }
+    .stage-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .view-stage {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .view-stage.mode-rgb,
+    .view-stage.mode-depth,
+    .view-stage.mode-blend {
+      grid-template-columns: 1fr;
+    }
+    .view-stage.mode-rgb #depthPane { display: none; }
+    .view-stage.mode-depth #rgbPane { display: none; }
+    .view-stage.mode-blend #depthPane { display: none; }
+    @media (max-width: 820px) {
+      .view-stage { grid-template-columns: 1fr; }
+    }
+    .viewport {
+      position: relative;
+      width: 100%;
+      background: #020408;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid rgba(44, 242, 255, 0.28);
+      aspect-ratio: 16 / 9;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .viewport.depth-pane {
+      border-color: rgba(255, 138, 76, 0.38);
+    }
+    .viewport.portrait {
+      aspect-ratio: 9 / 16;
+      max-height: 72vh;
+    }
+    .pane-tag {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      z-index: 4;
+      background: rgba(6, 11, 18, 0.78);
+      border: 1px solid rgba(44, 242, 255, 0.32);
+      color: var(--cyan);
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      pointer-events: none;
+    }
+    .pane-tag.depth {
+      border-color: rgba(255, 138, 76, 0.45);
+      color: #ffad66;
+    }
+    #liveStream, #depthStream {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      user-select: none;
+    }
+    #depthOverlayImg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      opacity: 0;
+      pointer-events: none;
+      mix-blend-mode: screen;
+      transition: opacity 0.15s ease;
+    }
+    .view-stage.mode-blend #depthOverlayImg {
+      opacity: var(--blend-alpha, 0.55);
+    }
+    #hudCanvas, #depthCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 3;
+    }
+    .controls-wrap {
+      margin-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .ctrl-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .ctrl-label {
+      font-size: 11px;
+      color: var(--muted);
+      min-width: 64px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .seg-group {
+      display: inline-flex;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 2px;
+      gap: 2px;
+    }
+    button, select {
+      background: #131e30;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-family: inherit;
+      cursor: pointer;
+      transition: 0.14s ease;
+    }
+    button:hover, select:hover {
+      border-color: rgba(44, 242, 255, 0.55);
+      color: #fff;
+    }
+    button.active {
+      background: rgba(44, 242, 255, 0.16);
+      border-color: var(--cyan);
+      color: var(--cyan);
+    }
+    button.active-green {
+      background: rgba(48, 242, 139, 0.16);
+      border-color: var(--green);
+      color: var(--green);
+    }
+    button.primary {
+      background: rgba(44, 242, 255, 0.18);
+      border-color: rgba(44, 242, 255, 0.55);
+      color: var(--cyan);
+      font-weight: 600;
+    }
+    .seg-group button {
+      border: none;
+      background: transparent;
+      border-radius: 6px;
+      padding: 4px 10px;
+    }
+    .seg-group button.active {
+      background: rgba(44, 242, 255, 0.18);
+      color: var(--cyan);
+    }
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .section-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--cyan);
+      margin-bottom: 10px;
+      text-transform: uppercase;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+    .kpi {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+    }
+    .kpi .k {
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 3px;
+    }
+    .kpi .v {
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .kpi .v.cyan { color: var(--cyan); }
+    .kpi .v.green { color: var(--green); }
+    .kpi .v.gold { color: var(--gold); }
+    .mini-canvas {
+      width: 100%;
+      height: 78px;
+      display: block;
+      background: #070b12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    .stat-line {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+    .stat-line b { color: var(--text); font-weight: 600; }
+    .rgb-bars {
+      margin-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .rgb-row {
+      display: grid;
+      grid-template-columns: 18px 1fr 38px;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .bar-track {
+      height: 6px;
+      background: #080d16;
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid #182334;
+    }
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      transition: width 0.1s linear;
+    }
+    .json-box {
+      background: #060a10;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 10px;
+      font-size: 11px;
+      line-height: 1.45;
+      color: #a9d6e8;
+      max-height: 185px;
+      overflow: auto;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    .endpoint-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      background: #080e18;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+    .endpoint-bar code {
+      color: var(--cyan);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .ai-summary {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 11px;
+    }
+    .ai-row {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 8px 10px;
+    }
+    .ai-row-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 5px;
+      color: var(--muted);
+    }
+    .ai-row-head b {
+      color: var(--text);
+      font-size: 12px;
+    }
+    .pill {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 10px;
+      background: rgba(44, 242, 255, 0.12);
+      border: 1px solid rgba(44, 242, 255, 0.35);
+      color: var(--cyan);
+      margin-right: 4px;
+    }
+    .pill.green {
+      background: rgba(48, 242, 139, 0.14);
+      border-color: rgba(48, 242, 139, 0.4);
+      color: var(--green);
+    }
+    .pill.gold {
+      background: rgba(255, 203, 69, 0.14);
+      border-color: rgba(255, 203, 69, 0.45);
+      color: var(--gold);
+    }
+    .expr-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px 10px;
+      margin-top: 5px;
+    }
+    .expr-item {
+      display: grid;
+      grid-template-columns: 32px 1fr 28px;
+      align-items: center;
+      gap: 5px;
+      color: var(--muted);
+    }
+    button.active-gold {
+      background: rgba(255, 203, 69, 0.16);
+      border-color: var(--gold);
+      color: var(--gold);
+    }
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: rgba(14, 24, 38, 0.95);
+      border: 1px solid var(--cyan);
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 12px;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: 0.2s ease;
+      pointer-events: none;
+      z-index: 99;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="nav-left">
+      <span class="brand">NYXCUBE-50 · LIVE VISION</span>
+      <nav class="nav-tabs">
+        <a class="nav-tab active" href="/">实时视觉台 (8768)</a>
+        <a class="nav-tab" id="linkFish" href="http://127.0.0.1:8765/" target="_blank">全息鱼缸</a>
+        <a class="nav-tab" id="linkCloud" href="http://127.0.0.1:8765/cloud" target="_blank">3D 粒子云</a>
+        <a class="nav-tab" id="linkFlight" href="http://127.0.0.1:8765/flight" target="_blank">战机座舱</a>
+      </nav>
+    </div>
+    <div class="nav-right">
+      <span class="badge"><span id="wsDot" class="dot"></span><span id="wsLabel">连接实时数据流...</span></span>
+      <select id="camSelect" title="实时切换摄像头输入源" style="min-width: 230px;">
+        <option value="">正在枚举摄像头...</option>
+      </select>
+      <button id="btnRefreshCams" title="重新扫描 USB/本机摄像头">刷新设备</button>
+      <button id="btnCopyLan" title="复制局域网访问地址">复制内网地址</button>
+    </div>
+  </header>
+
+  <main class="main-grid">
+    <!-- 左侧：实时视频流 + 高精矢量 HUD 叠加 + 控制栏 -->
+    <section class="card">
+      <div class="stage-header">
+        <span id="streamMeta">SHUNCCM 1080P 2.8mm 120° WDR · 实时零积压 MJPEG + 单目深度 + WebSocket 遥测</span>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <div class="seg-group" id="viewModeGroup">
+            <button data-view="dual" class="active">双视图并排</button>
+            <button data-view="rgb">仅 RGB</button>
+            <button data-view="depth">仅深度</button>
+            <button data-view="blend">RGB 叠融合</button>
+          </div>
+          <span id="frameSeq">SEQ #0</span>
+        </div>
+      </div>
+
+      <div id="viewStage" class="view-stage mode-dual">
+        <div id="rgbPane" class="viewport">
+          <span class="pane-tag">RGB + AI 骨架</span>
+          <img id="liveStream" src="/stream/mjpeg" alt="SHUNCCM Live Stream" />
+          <img id="depthOverlayImg" alt="Depth Blend Overlay" />
+          <canvas id="hudCanvas"></canvas>
+        </div>
+        <div id="depthPane" class="viewport depth-pane">
+          <span class="pane-tag depth" id="depthPaneTag">DEPTH · MiDaS 35fps · TURBO</span>
+          <img id="depthStream" src="/stream/depth" alt="Monocular Depth Stream" />
+          <canvas id="depthCanvas"></canvas>
+        </div>
+      </div>
+
+      <div class="controls-wrap">
+        <div class="ctrl-row">
+          <span class="ctrl-label">分辨率</span>
+          <div class="seg-group" id="resGroup">
+            <button data-res="1920x1080">1080P</button>
+            <button data-res="1280x720" class="active">720P</button>
+            <button data-res="640x480">480P</button>
+          </div>
+
+          <span class="ctrl-label" style="margin-left: 8px;">画面旋转</span>
+          <div class="seg-group" id="rotGroup">
+            <button data-rot="0" class="active">0°</button>
+            <button data-rot="90">90°</button>
+            <button data-rot="180">180°</button>
+            <button data-rot="270">270°</button>
+          </div>
+
+          <button id="btnFlipH">水平镜像：关</button>
+          <button id="btnFlipV">棱镜垂直镜像：关</button>
+        </div>
+
+        <div class="ctrl-row">
+          <span class="ctrl-label">AI 识别</span>
+          <button id="btnFaceAi" class="active">面部网格/表情</button>
+          <button id="btnPoseAi" class="active-green">肢体骨骼(33点)</button>
+          <button id="btnHandAi" class="active-gold">双手手势(21点)</button>
+
+          <span class="ctrl-label" style="margin-left: 8px;">辅助叠加</span>
+          <button id="btnGrid">畸变网格</button>
+          <button id="btnFocusHud">5区对焦框</button>
+          <button id="btnMotionHud">运动质心</button>
+          <button id="btnArucoHud" class="active">ArUco 4×4</button>
+        </div>
+
+        <div class="ctrl-row">
+          <span class="ctrl-label">深度视图</span>
+          <button id="btnDepthAi" class="active-gold">单目深度：开</button>
+          <div class="seg-group" id="depthModelGroup">
+            <button data-model="midas" class="active">MiDaS (极速)</button>
+            <button data-model="dav2">DepthAnything V2</button>
+            <button data-model="lingbot">LingBot (蚂蚁·公制)</button>
+          </div>
+          <div class="seg-group" id="depthCmapGroup">
+            <button data-cmap="turbo" class="active">TURBO</button>
+            <button data-cmap="inferno">INFERNO</button>
+            <button data-cmap="magma">MAGMA</button>
+            <button data-cmap="gray">GRAY</button>
+          </div>
+          <label id="blendWrap" style="display:none; align-items:center; gap:5px; font-size:11px; color:var(--muted);">
+            融合度 <input id="blendSlider" type="range" min="15" max="90" value="55" style="width:76px; accent-color:var(--cyan);" />
+          </label>
+        </div>
+
+        <div class="ctrl-row">
+          <span class="ctrl-label">快捷操作</span>
+          <button id="btnResetPeak">清零对焦峰值</button>
+          <button id="btnRelay">转发主中枢(8765)：关</button>
+          <button id="btnSnapshot" class="primary">抓拍原图</button>
+          <button id="btnDepthSnap">抓拍深度图</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右侧：实时数据遥测与 WebSocket JSON 流 -->
+    <aside class="sidebar">
+      <section class="card">
+        <div class="section-title">
+          <span>实时传输与采集性能</span>
+          <span id="wsHzLabel" style="color: var(--green); font-weight: 600;">-- Hz</span>
+        </div>
+        <div class="kpi-grid">
+          <div class="kpi"><div class="k">采集帧率</div><div class="v cyan" id="kpiFps">--</div></div>
+          <div class="kpi"><div class="k">AI 识别帧率 / 耗时</div><div class="v green" id="kpiAi">--</div></div>
+          <div class="kpi"><div class="k">单帧 JPEG 体积</div><div class="v" id="kpiKb">--</div></div>
+          <div class="kpi"><div class="k">ArUco / 处理耗时</div><div class="v gold" id="kpiAruco">--</div></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="section-title">
+          <span>AI 面部与肢体识别（MediaPipe）</span>
+          <span id="aiCountBadge" style="color: var(--cyan); font-weight: 600;">待检出</span>
+        </div>
+        <div class="ai-summary">
+          <div class="ai-row">
+            <div class="ai-row-head">
+              <b>面部 · 头姿与表情</b>
+              <span id="facePoseText">未检出人脸</span>
+            </div>
+            <div class="expr-grid">
+              <div class="expr-item"><span>微笑</span><div class="bar-track"><div id="barSmile" class="bar-fill" style="background:#30f28b"></div></div><span id="valSmile">0%</span></div>
+              <div class="expr-item"><span>张嘴</span><div class="bar-track"><div id="barJaw" class="bar-fill" style="background:#ffcb45"></div></div><span id="valJaw">0%</span></div>
+              <div class="expr-item"><span>眨眼</span><div class="bar-track"><div id="barBlink" class="bar-fill" style="background:#2cf2ff"></div></div><span id="valBlink">0%</span></div>
+              <div class="expr-item"><span>挑眉</span><div class="bar-track"><div id="barBrow" class="bar-fill" style="background:#c48bff"></div></div><span id="valBrow">0%</span></div>
+            </div>
+          </div>
+
+          <div class="ai-row">
+            <div class="ai-row-head">
+              <b>肢体 · 33 点骨架姿态</b>
+              <span id="poseMetaText">未检出肢体</span>
+            </div>
+            <div id="poseTagsText" style="color: var(--muted);">面向镜头露出上半身或全身即可追踪</div>
+          </div>
+
+          <div class="ai-row">
+            <div class="ai-row-head">
+              <b>双手 · 21 点手势追踪</b>
+              <span id="handMetaText">未检出手部</span>
+            </div>
+            <div id="handTagsText" style="color: var(--muted);">支持张掌 / 握拳 / 捏合 / 指引 / 剪刀手 / 点赞</div>
+          </div>
+
+          <div class="ai-row">
+            <div class="ai-row-head">
+              <b>深度 · 单目空间层次</b>
+              <span id="depthPerfText" style="color:#ffad66;">等待深度帧...</span>
+            </div>
+            <div class="expr-item" style="grid-template-columns: 52px 1fr 44px; margin-bottom:4px;">
+              <span>中心深度</span>
+              <div class="bar-track"><div id="barCenterDepth" class="bar-fill" style="background:linear-gradient(90deg,#2b6cff,#2cf2ff,#ffcb45,#ff5566)"></div></div>
+              <span id="valCenterDepth">--</span>
+            </div>
+            <div id="depthMetaText" style="color: var(--muted);">最近点：-- · 范围：--</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="section-title">
+          <span>WDR 曝光与亮度直方图</span>
+          <span id="lumaRange" style="color: var(--muted); font-weight: 500;">P5..P95: --</span>
+        </div>
+        <canvas id="histCanvas" class="mini-canvas" width="350" height="78"></canvas>
+        <div class="stat-line">
+          <span>均值 <b id="valLuma">--</b> · 标准差 <b id="valStd">--</b></span>
+          <span>高光溢出 <b id="valHi">--</b> · 死黑 <b id="valLo">--</b></span>
+        </div>
+        <div class="rgb-bars">
+          <div class="rgb-row"><span>R</span><div class="bar-track"><div id="barR" class="bar-fill" style="background:#ff6b7a"></div></div><span id="valR">0</span></div>
+          <div class="rgb-row"><span>G</span><div class="bar-track"><div id="barG" class="bar-fill" style="background:#30f28b"></div></div><span id="valG">0</span></div>
+          <div class="rgb-row"><span>B</span><div class="bar-track"><div id="barB" class="bar-fill" style="background:#3bb4ff"></div></div><span id="valB">0</span></div>
+        </div>
+        <div class="stat-line">
+          <span>帧间噪点 <b id="valNoise">--</b></span>
+          <span>运动覆盖 <b id="valMotion">0%</b></span>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="section-title">
+          <span>中心对焦锐度波形（拧镜头看波峰）</span>
+          <span id="focusPeakLabel" style="color: var(--gold); font-weight: 600;">峰值 --</span>
+        </div>
+        <canvas id="focusCanvas" class="mini-canvas" width="350" height="78"></canvas>
+        <div class="stat-line">
+          <span>中心 <b id="fCenter">--</b> · 整体 <b id="fOverall">--</b></span>
+          <span>四角 <b id="fCorners">--</b></span>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="section-title">
+          <span>WebSocket 实时数据流</span>
+          <div style="display:flex; gap:6px;">
+            <button id="btnPauseJson" style="padding:2px 8px; font-size:11px;">暂停</button>
+            <button id="btnCopyWs" style="padding:2px 8px; font-size:11px;">复制 WS</button>
+          </div>
+        </div>
+        <div class="endpoint-bar">
+          <code id="wsEndpointText">ws://127.0.0.1:8768/ws/vision</code>
+          <span id="wsClientsText">1 端在线</span>
+        </div>
+        <pre id="jsonBox" class="json-box">等待实时遥测帧...</pre>
+      </section>
+    </aside>
+  </main>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    /*
+     * NyxCube-50 实时视觉视图与 WebSocket 遥测前端
+     * 视频走低延迟 /stream/mjpeg，结构化指标与坐标走 /ws/vision（20~30Hz），
+     * 在独立 Canvas 上绘制畸变参考网格、5 区对焦锐度、运动质心轨迹与 ArUco 标记框。
+     */
+    const hudCanvas = document.getElementById("hudCanvas");
+    const hudCtx = hudCanvas.getContext("2d");
+    const depthCanvas = document.getElementById("depthCanvas");
+    const depthCtx = depthCanvas.getContext("2d");
+    const histCanvas = document.getElementById("histCanvas");
+    const histCtx = histCanvas.getContext("2d");
+    const focusCanvas = document.getElementById("focusCanvas");
+    const focusCtx = focusCanvas.getContext("2d");
+    const viewStage = document.getElementById("viewStage");
+    const viewportEl = document.getElementById("rgbPane");
+    const depthPaneEl = document.getElementById("depthPane");
+    const liveImg = document.getElementById("liveStream");
+    const depthImg = document.getElementById("depthStream");
+    const depthOverlayImg = document.getElementById("depthOverlayImg");
+
+    const overlays = {
+      grid: false,
+      focus: false,
+      motion: false,
+      aruco: true,
+    };
+
+    const GESTURE_CN = {
+      PINCH: "捏合",
+      OPEN_PALM: "张掌",
+      FIST: "握拳",
+      POINT: "指引",
+      PEACE: "剪刀手",
+      THUMB_UP: "点赞",
+      HAND: "手掌",
+    };
+
+    let topology = {
+      face_edges: {},
+      pose_edges: [],
+      hand_edges: [],
+    };
+
+    let currentConfig = {
+      resolution: "1280x720",
+      rotate: 0,
+      flip_h: false,
+      flip_v: false,
+      face_enabled: true,
+      pose_enabled: true,
+      hand_enabled: true,
+      depth_enabled: true,
+      depth_model: "midas",
+      depth_colormap: "turbo",
+      relay_to_hub: false,
+    };
+    let viewMode = "dual";
+    let latestTelemetry = null;
+    let lanUrl = location.origin;
+    let wsUrl = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/vision`;
+    let jsonPaused = false;
+    let ws = null;
+    const focusHistory = [];
+    const motionTrail = [];
+    const wsTimestamps = [];
+
+    document.getElementById("wsEndpointText").textContent = wsUrl;
+    const hostName = location.hostname || "127.0.0.1";
+    document.getElementById("linkFish").href = `http://${hostName}:8765/`;
+    document.getElementById("linkCloud").href = `http://${hostName}:8765/cloud`;
+    document.getElementById("linkFlight").href = `http://${hostName}:8765/flight`;
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.remove("show"), 2000);
+    }
+
+    async function postConfig(patch) {
+      try {
+        const res = await fetch("/api/vision/config", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(patch),
+        });
+        const data = await res.json();
+        if (data.ok && data.config) {
+          syncConfigUI(data.config);
+        }
+      } catch (e) {
+        showToast("配置更新失败");
+      }
+    }
+
+    function syncConfigUI(cfg) {
+      currentConfig = { ...currentConfig, ...cfg };
+      document.querySelectorAll("#resGroup button").forEach((b) => {
+        b.classList.toggle("active", b.dataset.res === cfg.resolution);
+      });
+      document.querySelectorAll("#rotGroup button").forEach((b) => {
+        b.classList.toggle("active", Number(b.dataset.rot) === Number(cfg.rotate));
+      });
+      const btnH = document.getElementById("btnFlipH");
+      btnH.textContent = `水平镜像：${cfg.flip_h ? "开" : "关"}`;
+      btnH.classList.toggle("active", !!cfg.flip_h);
+
+      const btnV = document.getElementById("btnFlipV");
+      btnV.textContent = `棱镜垂直镜像：${cfg.flip_v ? "开" : "关"}`;
+      btnV.classList.toggle("active", !!cfg.flip_v);
+
+      const btnRelay = document.getElementById("btnRelay");
+      btnRelay.textContent = `转发主中枢(8765)：${cfg.relay_to_hub ? "开" : "关"}`;
+      btnRelay.classList.toggle("active-green", !!cfg.relay_to_hub);
+
+      document.getElementById("btnFaceAi").classList.toggle("active", cfg.face_enabled !== false);
+      document.getElementById("btnPoseAi").classList.toggle("active-green", cfg.pose_enabled !== false);
+      document.getElementById("btnHandAi").classList.toggle("active-gold", cfg.hand_enabled !== false);
+
+      const depthOn = cfg.depth_enabled !== false;
+      const btnDepth = document.getElementById("btnDepthAi");
+      btnDepth.textContent = `单目深度：${depthOn ? "开" : "关"}`;
+      btnDepth.classList.toggle("active-gold", depthOn);
+
+      document.querySelectorAll("#depthModelGroup button").forEach((b) => {
+        b.classList.toggle("active", b.dataset.model === (cfg.depth_model || "midas"));
+      });
+      document.querySelectorAll("#depthCmapGroup button").forEach((b) => {
+        b.classList.toggle("active", b.dataset.cmap === (cfg.depth_colormap || "turbo"));
+      });
+      const mKey = cfg.depth_model || "midas";
+      const mLabel = mKey === "lingbot" ? "LingBot-Depth (蚂蚁·M5 MPS)" : (mKey === "dav2" ? "DepthAnything V2" : "MiDaS 35fps");
+      document.getElementById("depthPaneTag").textContent =
+        `DEPTH · ${mLabel} · ${(cfg.depth_colormap || "turbo").toUpperCase()}`;
+
+      const isPortrait = Number(cfg.rotate) === 90 || Number(cfg.rotate) === 270;
+      viewportEl.classList.toggle("portrait", isPortrait);
+      depthPaneEl.classList.toggle("portrait", isPortrait);
+      const sel = document.getElementById("camSelect");
+      if (sel && cfg.cam_index !== undefined) {
+        sel.value = String(cfg.cam_index);
+      }
+      if (cfg.cam_name) {
+        document.getElementById("streamMeta").textContent =
+          `${cfg.cam_name} (#${cfg.cam_index}) · ${cfg.resolution} · 实时零积压 MJPEG + WebSocket 遥测`;
+      }
+    }
+
+    async function loadDevices(showHint = false) {
+      try {
+        const res = await fetch("/api/vision/devices");
+        const data = await res.json();
+        const sel = document.getElementById("camSelect");
+        if (!data.ok || !Array.isArray(data.devices)) return;
+        sel.innerHTML = "";
+        data.devices.forEach((d) => {
+          const opt = document.createElement("option");
+          opt.value = String(d.index);
+          const tag = d.is_shunccm ? "USB 主摄 · 推荐" : (d.role || "视频设备");
+          opt.textContent = `[#${d.index}] ${d.name}（${tag}）`;
+          sel.appendChild(opt);
+        });
+        if (data.active_index !== undefined) {
+          sel.value = String(data.active_index);
+        }
+        if (showHint) showToast(`已扫描到 ${data.devices.length} 个视频设备`);
+      } catch (e) {
+        if (showHint) showToast("枚举设备失败");
+      }
+    }
+
+    document.getElementById("camSelect").onchange = async (e) => {
+      const idx = Number(e.target.value);
+      if (Number.isNaN(idx)) return;
+      focusHistory.length = 0;
+      motionTrail.length = 0;
+      await postConfig({ cam_index: idx });
+      showToast(`已切换输入摄像头 -> #${idx}`);
+    };
+    document.getElementById("btnRefreshCams").onclick = () => loadDevices(true);
+
+    // 绑定控制按钮
+    document.querySelectorAll("#resGroup button").forEach((btn) => {
+      btn.onclick = () => {
+        postConfig({ resolution: btn.dataset.res });
+        showToast(`切换分辨率 -> ${btn.dataset.res}`);
+      };
+    });
+    document.querySelectorAll("#rotGroup button").forEach((btn) => {
+      btn.onclick = () => postConfig({ rotate: Number(btn.dataset.rot) });
+    });
+    document.getElementById("btnFlipH").onclick = () => postConfig({ flip_h: !currentConfig.flip_h });
+    document.getElementById("btnFlipV").onclick = () => postConfig({ flip_v: !currentConfig.flip_v });
+    document.getElementById("btnFaceAi").onclick = () => postConfig({ face_enabled: !currentConfig.face_enabled });
+    document.getElementById("btnPoseAi").onclick = () => postConfig({ pose_enabled: !currentConfig.pose_enabled });
+    document.getElementById("btnHandAi").onclick = () => postConfig({ hand_enabled: !currentConfig.hand_enabled });
+    document.getElementById("btnDepthAi").onclick = () => postConfig({ depth_enabled: !currentConfig.depth_enabled });
+
+    document.querySelectorAll("#viewModeGroup button").forEach((btn) => {
+      btn.onclick = () => {
+        viewMode = btn.dataset.view;
+        document.querySelectorAll("#viewModeGroup button").forEach((b) => b.classList.toggle("active", b === btn));
+        viewStage.className = `view-stage mode-${viewMode}`;
+        document.getElementById("blendWrap").style.display = viewMode === "blend" ? "inline-flex" : "none";
+        if (viewMode === "blend") {
+          depthOverlayImg.src = `/stream/depth?t=${Date.now()}`;
+        } else {
+          depthOverlayImg.removeAttribute("src");
+        }
+      };
+    });
+    document.getElementById("blendSlider").oninput = (e) => {
+      const alpha = Number(e.target.value) / 100;
+      viewStage.style.setProperty("--blend-alpha", alpha.toFixed(2));
+    };
+    document.querySelectorAll("#depthModelGroup button").forEach((btn) => {
+      btn.onclick = () => {
+        postConfig({ depth_model: btn.dataset.model });
+        const hints = {
+          midas: "切换深度模型 -> MiDaS v2.1 (CoreML 极速)",
+          dav2: "切换深度模型 -> Depth Anything V2 Small (首次加载约2秒)",
+          lingbot: "切换深度模型 -> 蚂蚁 LingBot-Depth v0.5 (首次加载至 M5 MPS 约3~5秒)",
+        };
+        showToast(hints[btn.dataset.model] || `切换深度模型 -> ${btn.dataset.model}`);
+      };
+    });
+    document.querySelectorAll("#depthCmapGroup button").forEach((btn) => {
+      btn.onclick = () => postConfig({ depth_colormap: btn.dataset.cmap });
+    });
+    document.getElementById("btnDepthSnap").onclick = async () => {
+      try {
+        const res = await fetch("/api/depth/snapshot");
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `shunccm_depth_${Date.now()}.jpg`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast("已下载当前伪彩深度图");
+      } catch (e) {
+        showToast("深度图抓拍失败");
+      }
+    };
+    document.getElementById("btnRelay").onclick = () => {
+      const next = !currentConfig.relay_to_hub;
+      postConfig({ relay_to_hub: next });
+      showToast(next ? "已开启：视觉事件实时推送至 NyxCube 8765" : "已关闭主中枢转发");
+    };
+    document.getElementById("btnResetPeak").onclick = async () => {
+      await fetch("/api/vision/peak/reset", { method: "POST" });
+      focusHistory.length = 0;
+      showToast("已清零 5 区对焦峰值");
+    };
+    document.getElementById("btnSnapshot").onclick = async () => {
+      try {
+        const res = await fetch("/api/snapshot?save=1");
+        const fname = res.headers.get("X-Saved-Filename") || `shunccm_${Date.now()}.jpg`;
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = fname;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast(`已抓拍并保存到 host/snapshots/${fname}`);
+      } catch (e) {
+        showToast("抓拍失败");
+      }
+    };
+
+    function bindOverlayToggle(id, key) {
+      const btn = document.getElementById(id);
+      btn.onclick = () => {
+        overlays[key] = !overlays[key];
+        btn.classList.toggle("active", overlays[key]);
+      };
+    }
+    bindOverlayToggle("btnGrid", "grid");
+    bindOverlayToggle("btnFocusHud", "focus");
+    bindOverlayToggle("btnMotionHud", "motion");
+    bindOverlayToggle("btnArucoHud", "aruco");
+
+    document.getElementById("btnPauseJson").onclick = (e) => {
+      jsonPaused = !jsonPaused;
+      e.target.textContent = jsonPaused ? "恢复" : "暂停";
+      e.target.classList.toggle("active", jsonPaused);
+    };
+    document.getElementById("btnCopyWs").onclick = async () => {
+      await navigator.clipboard.writeText(wsUrl);
+      showToast(`已复制 ${wsUrl}`);
+    };
+    document.getElementById("btnCopyLan").onclick = async () => {
+      await navigator.clipboard.writeText(lanUrl);
+      showToast(`已复制内网地址 ${lanUrl}`);
+    };
+
+    // 拉取初始设备列表、状态与内网地址
+    loadDevices(false).then(() => {
+      fetch("/api/vision/status")
+        .then((r) => r.json())
+        .then((data) => {
+          if (data.config) syncConfigUI(data.config);
+          if (data.topology) topology = data.topology;
+          if (data.lan_url) lanUrl = data.lan_url;
+        })
+        .catch(() => {});
+    });
+
+    // 计算视频在 viewport 内的实际绘制矩形（优先使用实时帧宽高，修复 MJPEG 切 4:3/旋转后 naturalWidth 滞后导致的框错位）
+    function getVideoRect(data) {
+      const cw = hudCanvas.width;
+      const ch = hudCanvas.height;
+      const iw = (data && data.camera && data.camera.width) || liveImg.naturalWidth || 1280;
+      const ih = (data && data.camera && data.camera.height) || liveImg.naturalHeight || 720;
+      const scale = Math.min(cw / iw, ch / ih);
+      const rw = iw * scale;
+      const rh = ih * scale;
+      return { x: (cw - rw) * 0.5, y: (ch - rh) * 0.5, w: rw, h: rh };
+    }
+
+    let lastAspectKey = "";
+    function syncViewportAspect(data) {
+      const iw = data && data.camera && data.camera.width;
+      const ih = data && data.camera && data.camera.height;
+      if (!iw || !ih) return;
+      const key = `${iw}x${ih}`;
+      if (key === lastAspectKey) return;
+      lastAspectKey = key;
+      const ratioStr = `${iw} / ${ih}`;
+      viewportEl.style.aspectRatio = ratioStr;
+      depthPaneEl.style.aspectRatio = ratioStr;
+    }
+
+    function drawHudOverlay() {
+      const data = latestTelemetry;
+      syncViewportAspect(data);
+
+      const rect = viewportEl.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const targetW = Math.max(1, Math.round(rect.width * dpr));
+      const targetH = Math.max(1, Math.round(rect.height * dpr));
+      if (hudCanvas.width !== targetW || hudCanvas.height !== targetH) {
+        hudCanvas.width = targetW;
+        hudCanvas.height = targetH;
+      }
+
+      hudCtx.clearRect(0, 0, hudCanvas.width, hudCanvas.height);
+      const vr = getVideoRect(data);
+
+      // 1. 畸变参考网格 + 5% 边缘安全框 + 中心准星
+      if (overlays.grid) {
+        hudCtx.save();
+        for (let i = 1; i <= 9; i++) {
+          const f = i / 10;
+          const isCenter = i === 5;
+          hudCtx.strokeStyle = isCenter ? "rgba(44, 242, 255, 0.55)" : "rgba(44, 242, 255, 0.16)";
+          hudCtx.lineWidth = isCenter ? 1.5 * dpr : 1 * dpr;
+
+          hudCtx.beginPath();
+          hudCtx.moveTo(vr.x + vr.w * f, vr.y);
+          hudCtx.lineTo(vr.x + vr.w * f, vr.y + vr.h);
+          hudCtx.stroke();
+
+          hudCtx.beginPath();
+          hudCtx.moveTo(vr.x, vr.y + vr.h * f);
+          hudCtx.lineTo(vr.x + vr.w, vr.y + vr.h * f);
+          hudCtx.stroke();
+        }
+        hudCtx.strokeStyle = "rgba(48, 242, 139, 0.45)";
+        hudCtx.lineWidth = 1.5 * dpr;
+        hudCtx.strokeRect(vr.x + vr.w * 0.05, vr.y + vr.h * 0.05, vr.w * 0.9, vr.h * 0.9);
+        hudCtx.restore();
+      }
+
+      if (!data) {
+        requestAnimationFrame(drawHudOverlay);
+        return;
+      }
+
+      // 2. 5 区对焦锐度 HUD
+      if (overlays.focus && data.focus && data.focus_peaks) {
+        const zones = [
+          { key: "center", label: "CENTER", rx: 1 / 3, ry: 1 / 3 },
+          { key: "tl", label: "TL", rx: 0, ry: 0 },
+          { key: "tr", label: "TR", rx: 2 / 3, ry: 0 },
+          { key: "bl", label: "BL", rx: 0, ry: 2 / 3 },
+          { key: "br", label: "BR", rx: 2 / 3, ry: 2 / 3 },
+        ];
+        hudCtx.save();
+        hudCtx.font = `600 ${11 * dpr}px ui-monospace, Menlo, monospace`;
+        zones.forEach((z) => {
+          const val = data.focus[z.key] || 0;
+          const peak = Math.max(data.focus_peaks[z.key] || 1, 1);
+          const ratio = Math.min(1, val / peak);
+          const bx = vr.x + vr.w * z.rx + 8 * dpr;
+          const by = vr.y + vr.h * z.ry + 8 * dpr;
+          const bw = vr.w / 3 - 16 * dpr;
+          const bh = vr.h / 3 - 16 * dpr;
+
+          const col = ratio > 0.88 ? "#30f28b" : ratio > 0.6 ? "#2cf2ff" : "#ffcb45";
+          hudCtx.strokeStyle = z.key === "center" ? col : "rgba(255,255,255,0.2)";
+          hudCtx.lineWidth = (z.key === "center" ? 1.8 : 1) * dpr;
+          hudCtx.setLineDash([6 * dpr, 4 * dpr]);
+          hudCtx.strokeRect(bx, by, bw, bh);
+          hudCtx.setLineDash([]);
+
+          const text = `${z.label} ${val.toFixed(0)} / PK ${peak.toFixed(0)}`;
+          const tw = hudCtx.measureText(text).width + 10 * dpr;
+          hudCtx.fillStyle = "rgba(7, 11, 18, 0.72)";
+          hudCtx.fillRect(bx + 4 * dpr, by + 4 * dpr, tw, 18 * dpr);
+          hudCtx.fillStyle = col;
+          hudCtx.fillText(text, bx + 9 * dpr, by + 16.5 * dpr);
+        });
+        hudCtx.restore();
+      }
+
+      // 3. 运动热区框与质心尾迹
+      if (overlays.motion && data.motion) {
+        if (data.motion.active && data.motion.bbox && data.motion.centroid) {
+          const [bx, by, bw, bh] = data.motion.bbox;
+          const [cx, cy] = data.motion.centroid;
+          hudCtx.save();
+          hudCtx.strokeStyle = "rgba(255, 203, 69, 0.75)";
+          hudCtx.lineWidth = 1.6 * dpr;
+          hudCtx.strokeRect(vr.x + bx * vr.w, vr.y + by * vr.h, bw * vr.w, bh * vr.h);
+
+          const px = vr.x + cx * vr.w;
+          const py = vr.y + cy * vr.h;
+          hudCtx.strokeStyle = "#ffcb45";
+          hudCtx.beginPath();
+          hudCtx.arc(px, py, 10 * dpr, 0, Math.PI * 2);
+          hudCtx.moveTo(px - 16 * dpr, py);
+          hudCtx.lineTo(px + 16 * dpr, py);
+          hudCtx.moveTo(px, py - 16 * dpr);
+          hudCtx.lineTo(px, py + 16 * dpr);
+          hudCtx.stroke();
+          hudCtx.restore();
+        }
+        if (motionTrail.length > 1) {
+          hudCtx.save();
+          for (let i = 1; i < motionTrail.length; i++) {
+            const alpha = (i / motionTrail.length) * 0.7;
+            hudCtx.strokeStyle = `rgba(255, 203, 69, ${alpha.toFixed(2)})`;
+            hudCtx.lineWidth = 2 * dpr;
+            hudCtx.beginPath();
+            hudCtx.moveTo(vr.x + motionTrail[i - 1][0] * vr.w, vr.y + motionTrail[i - 1][1] * vr.h);
+            hudCtx.lineTo(vr.x + motionTrail[i][0] * vr.w, vr.y + motionTrail[i][1] * vr.h);
+            hudCtx.stroke();
+          }
+          hudCtx.restore();
+        }
+      }
+
+      // 4. ArUco 4x4 实时检测框与位姿信息
+      if (overlays.aruco && data.aruco && Array.isArray(data.aruco.markers)) {
+        hudCtx.save();
+        hudCtx.font = `700 ${12 * dpr}px ui-monospace, Menlo, monospace`;
+        data.aruco.markers.forEach((m) => {
+          if (!m.corners || m.corners.length !== 4) return;
+          hudCtx.strokeStyle = "#30f28b";
+          hudCtx.lineWidth = 2.4 * dpr;
+          hudCtx.beginPath();
+          m.corners.forEach((pt, idx) => {
+            const x = vr.x + pt[0] * vr.w;
+            const y = vr.y + pt[1] * vr.h;
+            if (idx === 0) hudCtx.moveTo(x, y);
+            else hudCtx.lineTo(x, y);
+          });
+          hudCtx.closePath();
+          hudCtx.stroke();
+
+          const cx = vr.x + m.center[0] * vr.w;
+          const cy = vr.y + m.center[1] * vr.h;
+          const label = `ID ${m.id} · ~${m.est_dist_cm}cm · ${m.angle_deg}°`;
+          const tw = hudCtx.measureText(label).width + 12 * dpr;
+          hudCtx.fillStyle = "rgba(6, 12, 18, 0.85)";
+          hudCtx.fillRect(cx - tw * 0.5, cy - 26 * dpr, tw, 20 * dpr);
+          hudCtx.fillStyle = "#30f28b";
+          hudCtx.fillText(label, cx - tw * 0.5 + 6 * dpr, cy - 12 * dpr);
+        });
+        hudCtx.restore();
+      }
+
+      // 5. 肢体骨骼（33 点 MediaPipe Pose）
+      if (currentConfig.pose_enabled !== false && data.pose && Array.isArray(data.pose.poses)) {
+        const poseEdges = topology.pose_edges || [];
+        hudCtx.save();
+        data.pose.poses.forEach((p) => {
+          const lms = p.landmarks || [];
+          if (lms.length < 33) return;
+
+          // 连线：躯干与左侧青色、右侧荧光绿（开启高精度面部网格时隐藏 Pose 粗略面部连线，避免重叠）
+          poseEdges.forEach(([a, b]) => {
+            const pa = lms[a];
+            const pb = lms[b];
+            if (!pa || !pb || pa[3] < 0.35 || pb[3] < 0.35) return;
+            const isFace = a <= 10 && b <= 10;
+            if (isFace && currentConfig.face_enabled !== false) return;
+            const isRight = (a >= 12 && a % 2 === 0) || (b >= 12 && b % 2 === 0);
+            hudCtx.strokeStyle = isFace
+              ? "rgba(44, 242, 255, 0.32)"
+              : isRight
+                ? "rgba(48, 242, 139, 0.88)"
+                : "rgba(44, 242, 255, 0.88)";
+            hudCtx.lineWidth = (isFace ? 1.2 : 2.6) * dpr;
+            hudCtx.beginPath();
+            hudCtx.moveTo(vr.x + pa[0] * vr.w, vr.y + pa[1] * vr.h);
+            hudCtx.lineTo(vr.x + pb[0] * vr.w, vr.y + pb[1] * vr.h);
+            hudCtx.stroke();
+          });
+
+          // 关节节点
+          for (let j = 11; j < lms.length; j++) {
+            const pt = lms[j];
+            if (pt[3] < 0.35) continue;
+            const x = vr.x + pt[0] * vr.w;
+            const y = vr.y + pt[1] * vr.h;
+            const isRaisedWrist =
+              (j === 15 && p.metrics && p.metrics.left_arm_raised) ||
+              (j === 16 && p.metrics && p.metrics.right_arm_raised);
+            hudCtx.fillStyle = isRaisedWrist ? "#ffcb45" : (j % 2 === 0 ? "#30f28b" : "#2cf2ff");
+            hudCtx.beginPath();
+            hudCtx.arc(x, y, (isRaisedWrist ? 6.5 : 4.2) * dpr, 0, Math.PI * 2);
+            hudCtx.fill();
+            hudCtx.fillStyle = "#060b12";
+            hudCtx.beginPath();
+            hudCtx.arc(x, y, 1.8 * dpr, 0, Math.PI * 2);
+            hudCtx.fill();
+          }
+
+          if (p.bbox && p.metrics) {
+            const [bx, by] = p.bbox;
+            const tilt = p.metrics.shoulder_tilt_deg !== undefined ? ` · 肩倾 ${p.metrics.shoulder_tilt_deg}°` : "";
+            const tag = `POSE #${p.id} · ${p.metrics.visible_joints}关节${tilt}`;
+            hudCtx.font = `700 ${11 * dpr}px ui-monospace, Menlo, monospace`;
+            const tw = hudCtx.measureText(tag).width + 10 * dpr;
+            const tx = vr.x + bx * vr.w;
+            const ty = Math.max(vr.y + 4 * dpr, vr.y + by * vr.h - 22 * dpr);
+            hudCtx.fillStyle = "rgba(6, 12, 18, 0.82)";
+            hudCtx.fillRect(tx, ty, tw, 18 * dpr);
+            hudCtx.fillStyle = "#30f28b";
+            hudCtx.fillText(tag, tx + 5 * dpr, ty + 13 * dpr);
+          }
+        });
+        hudCtx.restore();
+      }
+
+      // 6. 面部轮廓网格 + 头姿与表情 HUD（MediaPipe FaceLandmarker）
+      if (currentConfig.face_enabled !== false && data.face && Array.isArray(data.face.faces)) {
+        const fe = topology.face_edges || {};
+        const groupStyles = [
+          ["oval", "rgba(44, 242, 255, 0.65)", 1.3],
+          ["left_eyebrow", "rgba(154, 230, 255, 0.72)", 1.3],
+          ["right_eyebrow", "rgba(154, 230, 255, 0.72)", 1.3],
+          ["nose", "rgba(44, 242, 255, 0.45)", 1.1],
+          ["left_eye", "rgba(48, 242, 139, 0.9)", 1.5],
+          ["right_eye", "rgba(48, 242, 139, 0.9)", 1.5],
+          ["left_iris", "rgba(255, 203, 69, 0.95)", 1.6],
+          ["right_iris", "rgba(255, 203, 69, 0.95)", 1.6],
+          ["lips", "rgba(255, 118, 152, 0.85)", 1.4],
+        ];
+        hudCtx.save();
+        data.face.faces.forEach((f) => {
+          const pts = f.pts || [];
+          // 轮廓矢量边
+          groupStyles.forEach(([gkey, color, lw]) => {
+            const edges = fe[gkey];
+            if (!Array.isArray(edges) || !edges.length) return;
+            hudCtx.strokeStyle = color;
+            hudCtx.lineWidth = lw * dpr;
+            hudCtx.beginPath();
+            edges.forEach(([a, b]) => {
+              const pa = pts[a];
+              const pb = pts[b];
+              if (!pa || !pb) return;
+              hudCtx.moveTo(vr.x + pa[0] * vr.w, vr.y + pa[1] * vr.h);
+              hudCtx.lineTo(vr.x + pb[0] * vr.w, vr.y + pb[1] * vr.h);
+            });
+            hudCtx.stroke();
+          });
+
+          // 科技感四角定位框 + 头姿标签
+          if (f.bbox) {
+            const [bx, by, bw, bh] = f.bbox;
+            const x = vr.x + bx * vr.w;
+            const y = vr.y + by * vr.h;
+            const w = bw * vr.w;
+            const h = bh * vr.h;
+            const c = Math.min(w, h) * 0.16;
+            hudCtx.strokeStyle = "rgba(44, 242, 255, 0.9)";
+            hudCtx.lineWidth = 2 * dpr;
+            hudCtx.beginPath();
+            // 左上 / 右上 / 左下 / 右下角括号
+            hudCtx.moveTo(x, y + c); hudCtx.lineTo(x, y); hudCtx.lineTo(x + c, y);
+            hudCtx.moveTo(x + w - c, y); hudCtx.lineTo(x + w, y); hudCtx.lineTo(x + w, y + c);
+            hudCtx.moveTo(x, y + h - c); hudCtx.lineTo(x, y + h); hudCtx.lineTo(x + c, y + h);
+            hudCtx.moveTo(x + w - c, y + h); hudCtx.lineTo(x + w, y + h); hudCtx.lineTo(x + w, y + h - c);
+            hudCtx.stroke();
+
+            const hp = f.head_pose;
+            const ex = f.expressions || {};
+            const tags = [];
+            if (ex.smile > 0.45) tags.push("SMILE");
+            if (ex.jaw_open > 0.35) tags.push("OPEN");
+            if ((ex.blink_l > 0.55) || (ex.blink_r > 0.55)) tags.push("BLINK");
+            const poseStr = hp ? `Y:${hp.yaw}° P:${hp.pitch}° R:${hp.roll}°` : "";
+            const label = `FACE #${f.id} ${poseStr}${tags.length ? " · " + tags.join("/") : ""}`;
+            hudCtx.font = `700 ${11 * dpr}px ui-monospace, Menlo, monospace`;
+            const tw = hudCtx.measureText(label).width + 10 * dpr;
+            const lx = Math.min(vr.x + vr.w - tw - 4 * dpr, Math.max(vr.x + 4 * dpr, x));
+            const ly = Math.max(vr.y + 4 * dpr, y - 22 * dpr);
+            hudCtx.fillStyle = "rgba(6, 12, 18, 0.85)";
+            hudCtx.fillRect(lx, ly, tw, 18 * dpr);
+            hudCtx.fillStyle = "#2cf2ff";
+            hudCtx.fillText(label, lx + 5 * dpr, ly + 13 * dpr);
+          }
+        });
+        hudCtx.restore();
+      }
+
+      // 7. 双手 21 点指骨与手势 HUD（MediaPipe HandLandmarker）
+      if (currentConfig.hand_enabled !== false && data.hands && Array.isArray(data.hands.hands)) {
+        const handEdges = topology.hand_edges || [];
+        const tipSet = new Set([4, 8, 12, 16, 20]);
+        hudCtx.save();
+        data.hands.hands.forEach((hd) => {
+          const lms = hd.landmarks || [];
+          if (lms.length < 21) return;
+          const isLeft = String(hd.handedness).toLowerCase() === "left";
+          const mainCol = isLeft ? "#2cf2ff" : "#ffcb45";
+
+          hudCtx.strokeStyle = mainCol;
+          hudCtx.lineWidth = 2.1 * dpr;
+          hudCtx.beginPath();
+          handEdges.forEach(([a, b]) => {
+            const pa = lms[a];
+            const pb = lms[b];
+            if (!pa || !pb) return;
+            hudCtx.moveTo(vr.x + pa[0] * vr.w, vr.y + pa[1] * vr.h);
+            hudCtx.lineTo(vr.x + pb[0] * vr.w, vr.y + pb[1] * vr.h);
+          });
+          hudCtx.stroke();
+
+          // 捏合高光连线（拇指尖 4 -> 食指尖 8）
+          if (hd.gesture === "PINCH") {
+            hudCtx.strokeStyle = "#30f28b";
+            hudCtx.lineWidth = 3 * dpr;
+            hudCtx.beginPath();
+            hudCtx.moveTo(vr.x + lms[4][0] * vr.w, vr.y + lms[4][1] * vr.h);
+            hudCtx.lineTo(vr.x + lms[8][0] * vr.w, vr.y + lms[8][1] * vr.h);
+            hudCtx.stroke();
+          }
+
+          lms.forEach((pt, idx) => {
+            const x = vr.x + pt[0] * vr.w;
+            const y = vr.y + pt[1] * vr.h;
+            const isTip = tipSet.has(idx);
+            hudCtx.fillStyle = isTip ? "#30f28b" : mainCol;
+            hudCtx.beginPath();
+            hudCtx.arc(x, y, (isTip ? 4.8 : 2.8) * dpr, 0, Math.PI * 2);
+            hudCtx.fill();
+          });
+
+          if (hd.bbox) {
+            const [bx, by] = hd.bbox;
+            const cn = GESTURE_CN[hd.gesture] || hd.gesture;
+            const label = `${hd.handedness.toUpperCase()} · ${hd.gesture}(${cn})`;
+            hudCtx.font = `700 ${11 * dpr}px ui-monospace, Menlo, monospace`;
+            const tw = hudCtx.measureText(label).width + 12 * dpr;
+            const lx = vr.x + bx * vr.w;
+            const ly = Math.max(vr.y + 4 * dpr, vr.y + by * vr.h - 22 * dpr);
+            hudCtx.fillStyle = "rgba(6, 12, 18, 0.86)";
+            hudCtx.fillRect(lx, ly, tw, 18 * dpr);
+            hudCtx.fillStyle = hd.gesture === "PINCH" ? "#30f28b" : mainCol;
+            hudCtx.fillText(label, lx + 6 * dpr, ly + 13 * dpr);
+          }
+        });
+        hudCtx.restore();
+      }
+
+      drawDepthOverlay(data, dpr);
+      requestAnimationFrame(drawHudOverlay);
+    }
+
+    function drawDepthOverlay(data, dpr) {
+      if (viewMode === "rgb" || viewMode === "blend") return;
+      const rect = depthPaneEl.getBoundingClientRect();
+      if (rect.width < 10 || rect.height < 10) return;
+      const tw = Math.max(1, Math.round(rect.width * dpr));
+      const th = Math.max(1, Math.round(rect.height * dpr));
+      if (depthCanvas.width !== tw || depthCanvas.height !== th) {
+        depthCanvas.width = tw;
+        depthCanvas.height = th;
+      }
+      depthCtx.clearRect(0, 0, depthCanvas.width, depthCanvas.height);
+
+      const iw = (data && data.camera && data.camera.width) || depthImg.naturalWidth || 640;
+      const ih = (data && data.camera && data.camera.height) || depthImg.naturalHeight || 360;
+      const scale = Math.min(depthCanvas.width / iw, depthCanvas.height / ih);
+      const rw = iw * scale;
+      const rh = ih * scale;
+      const vx = (depthCanvas.width - rw) * 0.5;
+      const vy = (depthCanvas.height - rh) * 0.5;
+
+      const dp = data && data.depth;
+      if (!dp || !dp.enabled) return;
+
+      // 1. 右侧竖向伪彩色阶标尺（近 1.0 -> 远 0.0）
+      const cmap = dp.colormap || "turbo";
+      const barW = 10 * dpr;
+      const barH = Math.min(rh * 0.68, 220 * dpr);
+      const bx = vx + rw - barW - 14 * dpr;
+      const by = vy + (rh - barH) * 0.5;
+      const grad = depthCtx.createLinearGradient(0, by, 0, by + barH);
+      if (cmap === "inferno") {
+        grad.addColorStop(0.0, "#fcfdbf");
+        grad.addColorStop(0.35, "#fb8761");
+        grad.addColorStop(0.7, "#721f81");
+        grad.addColorStop(1.0, "#000004");
+      } else if (cmap === "magma") {
+        grad.addColorStop(0.0, "#fcfdbf");
+        grad.addColorStop(0.4, "#de4968");
+        grad.addColorStop(0.75, "#51127c");
+        grad.addColorStop(1.0, "#000004");
+      } else if (cmap === "gray") {
+        grad.addColorStop(0.0, "#ffffff");
+        grad.addColorStop(1.0, "#050505");
+      } else {
+        grad.addColorStop(0.0, "#d23105");
+        grad.addColorStop(0.28, "#faba39");
+        grad.addColorStop(0.55, "#28ea8d");
+        grad.addColorStop(0.8, "#29bbec");
+        grad.addColorStop(1.0, "#30123b");
+      }
+      depthCtx.save();
+      depthCtx.fillStyle = "rgba(6, 10, 16, 0.72)";
+      depthCtx.fillRect(bx - 16 * dpr, by - 18 * dpr, barW + 24 * dpr, barH + 36 * dpr);
+      depthCtx.fillStyle = grad;
+      depthCtx.fillRect(bx, by, barW, barH);
+      depthCtx.strokeStyle = "rgba(255,255,255,0.45)";
+      depthCtx.lineWidth = 1 * dpr;
+      depthCtx.strokeRect(bx, by, barW, barH);
+      depthCtx.font = `700 ${9.5 * dpr}px ui-monospace, Menlo, monospace`;
+      depthCtx.fillStyle = "#ffcb45";
+      depthCtx.fillText("近", bx - 2 * dpr, by - 5 * dpr);
+      depthCtx.fillStyle = "#8cb8e8";
+      depthCtx.fillText("远", bx - 2 * dpr, by + barH + 12 * dpr);
+
+      // 2. 中心深度准星与读数
+      const cx = vx + rw * 0.5;
+      const cy = vy + rh * 0.5;
+      depthCtx.strokeStyle = "rgba(255, 255, 255, 0.78)";
+      depthCtx.lineWidth = 1.4 * dpr;
+      depthCtx.beginPath();
+      depthCtx.moveTo(cx - 10 * dpr, cy); depthCtx.lineTo(cx + 10 * dpr, cy);
+      depthCtx.moveTo(cx, cy - 10 * dpr); depthCtx.lineTo(cx, cy + 10 * dpr);
+      depthCtx.stroke();
+      const cText = dp.is_metric && dp.center_m != null
+        ? `C:${Number(dp.center_m).toFixed(2)}m`
+        : `C:${Number(dp.center_rel || 0).toFixed(2)}`;
+      depthCtx.font = `700 ${10.5 * dpr}px ui-monospace, Menlo, monospace`;
+      const cTw = depthCtx.measureText(cText).width + 8 * dpr;
+      depthCtx.fillStyle = "rgba(6, 10, 16, 0.78)";
+      depthCtx.fillRect(cx + 8 * dpr, cy - 16 * dpr, cTw, 16 * dpr);
+      depthCtx.fillStyle = "#ffffff";
+      depthCtx.fillText(cText, cx + 12 * dpr, cy - 4.5 * dpr);
+
+      // 3. 最近目标点锁定准星（橙金色）
+      if (Array.isArray(dp.closest_point) && dp.closest_point.length === 3) {
+        const [nx, ny, rv] = dp.closest_point;
+        const px = vx + nx * rw;
+        const py = vy + ny * rh;
+        depthCtx.strokeStyle = "#ffcb45";
+        depthCtx.lineWidth = 2 * dpr;
+        depthCtx.beginPath();
+        depthCtx.arc(px, py, 9 * dpr, 0, Math.PI * 2);
+        depthCtx.stroke();
+        const nTag = dp.is_metric && dp.near_m != null
+          ? `NEAR ~${Number(dp.near_m).toFixed(2)}m`
+          : `NEAR ${rv.toFixed(2)}`;
+        const nTw = depthCtx.measureText(nTag).width + 8 * dpr;
+        const lx = Math.min(vx + rw - nTw - 34 * dpr, Math.max(vx + 6 * dpr, px - nTw * 0.5));
+        const ly = Math.max(vy + 24 * dpr, py - 24 * dpr);
+        depthCtx.fillStyle = "rgba(6, 10, 16, 0.84)";
+        depthCtx.fillRect(lx, ly, nTw, 16 * dpr);
+        depthCtx.fillStyle = "#ffcb45";
+        depthCtx.fillText(nTag, lx + 4 * dpr, ly + 11.5 * dpr);
+      }
+      depthCtx.restore();
+    }
+
+    function drawHistogram(bins) {
+      const w = histCanvas.width;
+      const h = histCanvas.height;
+      histCtx.clearRect(0, 0, w, h);
+      if (!Array.isArray(bins) || !bins.length) return;
+      const bw = w / bins.length;
+      for (let i = 0; i < bins.length; i++) {
+        const bh = Math.max(1, bins[i] * (h - 10));
+        const x = i * bw;
+        histCtx.fillStyle = i >= 30 ? "#ffcb45" : i <= 1 ? "#ff5566" : "#2cf2ff";
+        histCtx.fillRect(x + 1, h - bh, Math.max(1, bw - 2), bh);
+      }
+    }
+
+    function drawFocusChart(peakVal) {
+      const w = focusCanvas.width;
+      const h = focusCanvas.height;
+      focusCtx.clearRect(0, 0, w, h);
+      if (focusHistory.length < 2) return;
+      const maxVal = Math.max(peakVal || 1, ...focusHistory, 50) * 1.08;
+
+      // 峰值参考线
+      if (peakVal > 0) {
+        const py = h - (peakVal / maxVal) * (h - 10) - 4;
+        focusCtx.strokeStyle = "rgba(255, 203, 69, 0.5)";
+        focusCtx.setLineDash([4, 4]);
+        focusCtx.beginPath();
+        focusCtx.moveTo(0, py);
+        focusCtx.lineTo(w, py);
+        focusCtx.stroke();
+        focusCtx.setLineDash([]);
+      }
+
+      focusCtx.strokeStyle = "#30f28b";
+      focusCtx.lineWidth = 2;
+      focusCtx.beginPath();
+      focusHistory.forEach((v, idx) => {
+        const x = (idx / Math.max(1, focusHistory.length - 1)) * w;
+        const y = h - (v / maxVal) * (h - 10) - 4;
+        if (idx === 0) focusCtx.moveTo(x, y);
+        else focusCtx.lineTo(x, y);
+      });
+      focusCtx.stroke();
+    }
+
+    function handleTelemetry(msg) {
+      latestTelemetry = msg;
+      const now = performance.now();
+      wsTimestamps.push(now);
+      while (wsTimestamps.length > 40) wsTimestamps.shift();
+      if (wsTimestamps.length >= 2) {
+        const hz = ((wsTimestamps.length - 1) * 1000) / (wsTimestamps[wsTimestamps.length - 1] - wsTimestamps[0]);
+        document.getElementById("wsHzLabel").textContent = `${hz.toFixed(1)} Hz 推送`;
+      }
+
+      document.getElementById("frameSeq").textContent = `SEQ #${msg.seq} · ${msg.camera.width}×${msg.camera.height}`;
+      document.getElementById("kpiFps").textContent = `${msg.perf.fps.toFixed(1)} FPS`;
+      const aiFps = Number(msg.perf.ai_fps || 0);
+      const aiMs = Number(msg.perf.ai_ms || 0);
+      document.getElementById("kpiAi").textContent = `${aiFps.toFixed(1)} / ${aiMs.toFixed(0)}ms`;
+      document.getElementById("kpiKb").textContent = `${msg.perf.jpeg_kb.toFixed(1)} KB`;
+      document.getElementById("kpiAruco").textContent = `${msg.aruco.count}个 / ${msg.perf.process_ms.toFixed(1)}ms`;
+      document.getElementById("wsClientsText").textContent = `${msg.perf.ws_clients} 端在线`;
+
+      // 更新 AI 面部 / 肢体 / 双手实时遥测卡片
+      const fCnt = (msg.face && msg.face.count) || 0;
+      const pCnt = (msg.pose && msg.pose.count) || 0;
+      const hCnt = (msg.hands && msg.hands.count) || 0;
+      document.getElementById("aiCountBadge").textContent = `面 ${fCnt} · 肢 ${pCnt} · 手 ${hCnt}`;
+
+      if (fCnt > 0) {
+        const f0 = msg.face.faces[0];
+        const hp = f0.head_pose;
+        const dStr = f0.rel_depth != null ? ` · D=${f0.rel_depth.toFixed(2)}` : "";
+        document.getElementById("facePoseText").textContent = hp
+          ? `Y:${hp.yaw}° P:${hp.pitch}° R:${hp.roll}°${dStr}`
+          : `已检出 ${fCnt} 张人脸${dStr}`;
+        const expr = f0.expressions || {};
+        const sm = Math.round((expr.smile || 0) * 100);
+        const jw = Math.round((expr.jaw_open || 0) * 100);
+        const bl = Math.round(Math.max(expr.blink_l || 0, expr.blink_r || 0) * 100);
+        const br = Math.round((expr.brow_up || 0) * 100);
+        document.getElementById("barSmile").style.width = `${sm}%`;
+        document.getElementById("valSmile").textContent = `${sm}%`;
+        document.getElementById("barJaw").style.width = `${jw}%`;
+        document.getElementById("valJaw").textContent = `${jw}%`;
+        document.getElementById("barBlink").style.width = `${bl}%`;
+        document.getElementById("valBlink").textContent = `${bl}%`;
+        document.getElementById("barBrow").style.width = `${br}%`;
+        document.getElementById("valBrow").textContent = `${br}%`;
+      } else {
+        document.getElementById("facePoseText").textContent = "未检出人脸";
+        ["barSmile", "barJaw", "barBlink", "barBrow"].forEach((id) => (document.getElementById(id).style.width = "0%"));
+        ["valSmile", "valJaw", "valBlink", "valBrow"].forEach((id) => (document.getElementById(id).textContent = "0%"));
+      }
+
+      if (pCnt > 0) {
+        const p0 = msg.pose.poses[0];
+        const m = p0.metrics || {};
+        document.getElementById("poseMetaText").textContent = `${m.visible_joints || 0}/33 关节可见`;
+        const pills = [];
+        if (m.shoulder_tilt_deg !== undefined) pills.push(`<span class="pill">肩倾 ${m.shoulder_tilt_deg}°</span>`);
+        if (m.left_arm_raised) pills.push(`<span class="pill gold">左臂抬起</span>`);
+        if (m.right_arm_raised) pills.push(`<span class="pill gold">右臂抬起</span>`);
+        if (!m.left_arm_raised && !m.right_arm_raised) pills.push(`<span class="pill green">常态站/坐姿</span>`);
+        document.getElementById("poseTagsText").innerHTML = pills.join("");
+      } else {
+        document.getElementById("poseMetaText").textContent = "未检出肢体";
+        document.getElementById("poseTagsText").textContent = "面向镜头露出上半身或全身即可追踪";
+      }
+
+      if (hCnt > 0) {
+        document.getElementById("handMetaText").textContent = `已追踪 ${hCnt} 只手`;
+        const pills = msg.hands.hands.map((hd) => {
+          const cn = GESTURE_CN[hd.gesture] || hd.gesture;
+          const cls = hd.gesture === "PINCH" ? "pill green" : "pill gold";
+          const tip = hd.index_tip ? `(${hd.index_tip[0].toFixed(2)},${hd.index_tip[1].toFixed(2)})` : "";
+          const dp = hd.rel_depth != null ? ` D:${hd.rel_depth.toFixed(2)}` : "";
+          return `<span class="${cls}">${hd.handedness} · ${cn} ${tip}${dp}</span>`;
+        });
+        document.getElementById("handTagsText").innerHTML = pills.join("");
+      } else {
+        document.getElementById("handMetaText").textContent = "未检出手部";
+        document.getElementById("handTagsText").textContent = "支持张掌 / 握拳 / 捏合 / 指引 / 剪刀手 / 点赞";
+      }
+
+      // 更新单目深度遥测面板
+      const dp = msg.depth;
+      if (dp && dp.enabled && dp.available) {
+        document.getElementById("depthPerfText").textContent =
+          `${Number(dp.fps || 0).toFixed(1)} FPS · ${Number(dp.infer_ms || 0).toFixed(0)}ms`;
+        const cRel = Number(dp.center_rel || 0);
+        document.getElementById("barCenterDepth").style.width = `${Math.round(cRel * 100)}%`;
+        document.getElementById("valCenterDepth").textContent =
+          dp.is_metric && dp.center_m != null ? `${Number(dp.center_m).toFixed(2)}m` : cRel.toFixed(2);
+        const cp = dp.closest_point;
+        const cpStr = cp ? `(${cp[0].toFixed(2)}, ${cp[1].toFixed(2)})` : "--";
+        document.getElementById("depthMetaText").textContent =
+          dp.is_metric && dp.near_m != null
+            ? `公制估计：最近 ~${Number(dp.near_m).toFixed(2)}m · 远景 ~${Number(dp.far_m || 0).toFixed(2)}m · 最近点 ${cpStr}`
+            : `最近点：${cpStr} · 均值 ${Number(dp.mean_rel || 0).toFixed(2)}`;
+      } else {
+        document.getElementById("depthPerfText").textContent = dp && !dp.enabled ? "已暂停" : "加载中...";
+        document.getElementById("barCenterDepth").style.width = "0%";
+        document.getElementById("valCenterDepth").textContent = "--";
+        document.getElementById("depthMetaText").textContent = "开启单目深度后实时计算空间相对距离";
+      }
+
+      const ex = msg.exposure;
+      document.getElementById("lumaRange").textContent = `P5..P95: ${ex.p5}..${ex.p95}`;
+      document.getElementById("valLuma").textContent = ex.luma_mean.toFixed(1);
+      document.getElementById("valStd").textContent = ex.luma_std.toFixed(1);
+      document.getElementById("valHi").textContent = `${ex.clipped_hi_pct.toFixed(2)}%`;
+      document.getElementById("valLo").textContent = `${ex.crushed_lo_pct.toFixed(2)}%`;
+      document.getElementById("valNoise").textContent = ex.temporal_noise.toFixed(2);
+      document.getElementById("valMotion").textContent = `${msg.motion.score.toFixed(1)}%`;
+
+      const [r, g, b] = ex.rgb;
+      document.getElementById("barR").style.width = `${Math.min(100, (r / 255) * 100)}%`;
+      document.getElementById("barG").style.width = `${Math.min(100, (g / 255) * 100)}%`;
+      document.getElementById("barB").style.width = `${Math.min(100, (b / 255) * 100)}%`;
+      document.getElementById("valR").textContent = r.toFixed(0);
+      document.getElementById("valG").textContent = g.toFixed(0);
+      document.getElementById("valB").textContent = b.toFixed(0);
+
+      drawHistogram(msg.hist_32);
+
+      const fc = msg.focus;
+      const fp = msg.focus_peaks;
+      focusHistory.push(fc.center);
+      if (focusHistory.length > 120) focusHistory.shift();
+      drawFocusChart(fp.center);
+      document.getElementById("focusPeakLabel").textContent = `峰值 ${fp.center.toFixed(0)}`;
+      document.getElementById("fCenter").textContent = fc.center.toFixed(0);
+      document.getElementById("fOverall").textContent = fc.overall.toFixed(0);
+      document.getElementById("fCorners").textContent = `${fc.tl.toFixed(0)}/${fc.tr.toFixed(0)}/${fc.bl.toFixed(0)}/${fc.br.toFixed(0)}`;
+
+      if (msg.motion.active && msg.motion.centroid) {
+        motionTrail.push(msg.motion.centroid);
+        if (motionTrail.length > 22) motionTrail.shift();
+      } else if (motionTrail.length > 0) {
+        motionTrail.shift();
+      }
+
+      if (!jsonPaused) {
+        const preview = {
+          seq: msg.seq,
+          perf: msg.perf,
+          face: msg.face
+            ? {
+                count: msg.face.count,
+                detect_ms: msg.face.detect_ms,
+                faces: (msg.face.faces || []).map((f) => ({
+                  id: f.id,
+                  bbox: f.bbox,
+                  head_pose: f.head_pose,
+                  expressions: f.expressions,
+                  pts: `[${(f.pts || []).length} pts]`,
+                })),
+              }
+            : null,
+          pose: msg.pose
+            ? {
+                count: msg.pose.count,
+                detect_ms: msg.pose.detect_ms,
+                poses: (msg.pose.poses || []).map((p) => ({
+                  id: p.id,
+                  metrics: p.metrics,
+                  landmarks: `[${(p.landmarks || []).length} joints]`,
+                })),
+              }
+            : null,
+          hands: msg.hands
+            ? {
+                count: msg.hands.count,
+                detect_ms: msg.hands.detect_ms,
+                hands: (msg.hands.hands || []).map((h) => ({
+                  handedness: h.handedness,
+                  gesture: h.gesture,
+                  pinch_ratio: h.pinch_ratio,
+                  index_tip: h.index_tip,
+                  landmarks: `[${(h.landmarks || []).length} pts]`,
+                })),
+              }
+            : null,
+          aruco: msg.aruco,
+          depth: msg.depth
+            ? {
+                model: msg.depth.model,
+                fps: msg.depth.fps,
+                infer_ms: msg.depth.infer_ms,
+                center_rel: msg.depth.center_rel,
+                closest_point: msg.depth.closest_point,
+                grid_8x5: "[8x5 matrix]",
+              }
+            : null,
+          exposure: msg.exposure,
+        };
+        document.getElementById("jsonBox").textContent = JSON.stringify(preview, null, 2);
+      }
+    }
+
+    function connectWS() {
+      const dot = document.getElementById("wsDot");
+      const label = document.getElementById("wsLabel");
+      ws = new WebSocket(wsUrl);
+      ws.onopen = () => {
+        dot.classList.add("on");
+        label.textContent = "实时数据流已连接";
+      };
+      ws.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (msg.type === "hello") {
+            if (msg.config) syncConfigUI(msg.config);
+            if (msg.topology) topology = msg.topology;
+          } else if (msg.type === "config_updated" && msg.config) {
+            syncConfigUI(msg.config);
+          } else if (msg.type === "vision_frame") {
+            handleTelemetry(msg);
+          }
+        } catch (e) {}
+      };
+      ws.onclose = () => {
+        dot.classList.remove("on");
+        label.textContent = "断线重连中...";
+        setTimeout(connectWS, 1200);
+      };
+    }
+
+    connectWS();
+    requestAnimationFrame(drawHudOverlay);
+  </script>
+</body>
+</html>

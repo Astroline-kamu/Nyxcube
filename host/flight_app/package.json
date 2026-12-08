@@ -1,0 +1,17 @@
+{
+  "name": "fighter-hud",
+  "version": "3.0.0",
+  "private": true,
+  "type": "module",
+  "description": "XF-27 VALKYRIE · 5th-Generation Fighter Jet HUD & Panoramic Cockpit Avionics UI",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.2",
+    "vite": "^6.2.2"
+  }
+}
