@@ -213,6 +213,23 @@
       pointer-events: none;
       z-index: 3;
     }
+    #hudCanvas.picking {
+      pointer-events: auto;
+      cursor: crosshair;
+    }
+    .ctrl-select {
+      background: #121b2a;
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 12px;
+      padding: 5px 8px;
+      border-radius: 7px;
+      font-family: inherit;
+      outline: none;
+    }
+    .ctrl-select:focus {
+      border-color: var(--cyan);
+    }
     .controls-wrap {
       margin-top: 12px;
       display: flex;
@@ -473,6 +490,45 @@
       z-index: 99;
     }
     .toast.show { opacity: 1; transform: translateY(0); }
+    .thermal-banner {
+      max-width: 1460px;
+      margin: 0 auto 12px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 12.5px;
+      font-weight: 600;
+      border: 1px solid rgba(255, 170, 50, 0.55);
+      background: linear-gradient(90deg, rgba(255, 120, 40, 0.22), rgba(255, 70, 80, 0.14));
+      color: #ffd599;
+    }
+    .thermal-banner.show { display: flex; }
+    .thermal-banner.critical {
+      border-color: rgba(255, 85, 102, 0.85);
+      background: linear-gradient(90deg, rgba(255, 45, 75, 0.30), rgba(160, 20, 40, 0.22));
+      color: #ffb8c0;
+      animation: thermalPulse 1.3s ease-in-out infinite;
+    }
+    @keyframes thermalPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(255, 85, 102, 0.35); }
+      50% { box-shadow: 0 0 18px 2px rgba(255, 85, 102, 0.55); }
+    }
+    .badge.thermal-warm { border-color: rgba(255, 203, 69, 0.45); color: var(--gold); }
+    .badge.thermal-high { border-color: rgba(255, 138, 76, 0.65); color: #ffad66; background: rgba(255, 120, 40, 0.14); }
+    .badge.thermal-critical { border-color: var(--red); color: #ff8090; background: rgba(255, 55, 80, 0.2); }
+    button.danger {
+      background: rgba(255, 85, 102, 0.16);
+      border-color: rgba(255, 85, 102, 0.65);
+      color: #ff99a4;
+    }
+    button.danger:hover {
+      background: rgba(255, 85, 102, 0.28);
+      color: #fff;
+    }
   </style>
 </head>
 <body>
@@ -487,6 +543,7 @@
       </nav>
     </div>
     <div class="nav-right">
+      <span id="thermalBadge" class="badge" title="摄像头热模型估温 + 本机 GPU 实测温度">🌡 <span id="thermalBadgeText">--°C</span></span>
       <span class="badge"><span id="wsDot" class="dot"></span><span id="wsLabel">连接实时数据流...</span></span>
       <select id="camSelect" title="实时切换摄像头输入源" style="min-width: 230px;">
         <option value="">正在枚举摄像头...</option>
@@ -495,6 +552,15 @@
       <button id="btnCopyLan" title="复制局域网访问地址">复制内网地址</button>
     </div>
   </header>
+
+  <div id="overheatBanner" class="thermal-banner" role="alert">
+    <div id="overheatMsg">🔥 检测到温度过高，建议立即减轻负载或暂停摄像头降温</div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button id="bannerCoolBtn" class="primary">🧊 一键降温减负</button>
+      <button id="bannerPauseBtn" class="danger">⏸ 暂停摄像头降温</button>
+      <button id="bannerMuteBtn">🔇 静音提醒</button>
+    </div>
+  </div>
 
   <main class="main-grid">
     <!-- 左侧：实时视频流 + 高精矢量 HUD 叠加 + 控制栏 -->
@@ -550,7 +616,7 @@
         <div class="ctrl-row">
           <span class="ctrl-label">AI 识别</span>
           <button id="btnFaceAi" class="active">面部网格/表情</button>
-          <button id="btnPoseAi" class="active-green">肢体骨骼(33点)</button>
+          <button id="btnPoseAi" title="可选开关：开启后展示 33 点身体骨架叠加（默认关闭避免误检画面）">肢体骨骼(33点)：关</button>
           <button id="btnHandAi" class="active-gold">双手手势(21点)</button>
 
           <span class="ctrl-label" style="margin-left: 8px;">辅助叠加</span>
@@ -586,6 +652,50 @@
           <button id="btnSnapshot" class="primary">抓拍原图</button>
           <button id="btnDepthSnap">抓拍深度图</button>
         </div>
+
+        <div class="ctrl-row" style="border-top: 1px dashed var(--border); padding-top: 10px;">
+          <span class="ctrl-label" style="color: #ffad66;">散热减负</span>
+          <button id="btnCoolPreset" class="primary" title="降到 480P·15fps 并关闭重负载 AI 与单目深度，保留画面与激光控鼠">🧊 一键降温减负</button>
+          <button id="btnPauseCamera" class="danger" title="立即释放 USB 摄像头硬件进入物理降温休眠">⏸ 暂停摄像头降温</button>
+          <button id="btnAiOff" title="关闭 MediaPipe 面部/骨骼/手势与单目深度推理，大幅降低 CPU 占用">🧠 仅关重负载 AI</button>
+          <button id="btnFullPreset" title="恢复 720P·30fps 与全部 AI/深度模块">⚡ 恢复全性能</button>
+          <span class="ctrl-label" style="margin-left: 6px; min-width: 52px;">帧率上限</span>
+          <div class="seg-group" id="fpsGroup">
+            <button data-fps="30" class="active">30</button>
+            <button data-fps="15">15</button>
+            <button data-fps="10">10</button>
+          </div>
+          <button id="btnIdleSleep" title="无浏览器页面连接超过 90 秒自动释放摄像头休眠降温">💤 空闲休眠：关</button>
+        </div>
+
+        <div class="ctrl-row" style="border-top: 1px dashed var(--border); padding-top: 10px;">
+          <span class="ctrl-label" style="color: var(--green);">激光控鼠</span>
+          <button id="btnLaserEnable" class="active-green">屏幕与绿点：开</button>
+          <button id="btnLaserMouse" class="active">鼠标跟随：开</button>
+          <button id="btnLaserAutoCalib" class="active-gold">闭环自校准：开</button>
+          <button id="btnLaserArucoCal" class="primary" title="双屏同时闪现 1 秒 ArUco 编码点阵，大斜角/倒置/半截入镜也能精准锁屏，绝不认错窗户">⚡ 1秒主动识屏校准</button>
+          <button id="btnLaserRealtime" class="active-green" title="实时通过 RGB-D 深度+黑边动态跟踪屏幕，移动镜头自动跟随、遮挡/黑屏自动消框">🔄 实时检屏：开</button>
+          <button id="btnLaserSweep" title="用品红光标信标依次扫过各屏 5 点校准">双屏信标校准</button>
+          <button id="btnLaserManualQuad">框选屏 #1</button>
+          <button id="btnLaserManualQuad2" style="display:none;">框选屏 #2</button>
+          <button id="btnLaserResetCalib">重置校准</button>
+        </div>
+
+        <div class="ctrl-row">
+          <span class="ctrl-label">校准参数</span>
+          <select id="laserMonitorSelect" class="ctrl-select" title="选择激光笔控制的目标显示器">
+            <option value="0">显示器 #1（加载中）</option>
+          </select>
+          <select id="laserBeaconSelect" class="ctrl-select" title="光标品红自校准信标显示模式">
+            <option value="auto">光标信标：自动（激光触发时显）</option>
+            <option value="always">光标信标：常显</option>
+            <option value="off">光标信标：关（无信标帧差）</option>
+          </select>
+          <label style="display:inline-flex; align-items:center; gap:5px; font-size:11px; color:var(--muted);">
+            绿点灵敏度 <input id="laserSensSlider" type="range" min="50" max="200" value="100" style="width:76px; accent-color:var(--green);" />
+            <span id="laserSensVal" style="color:var(--green); min-width:30px;">1.0×</span>
+          </label>
+        </div>
       </div>
     </section>
 
@@ -601,6 +711,83 @@
           <div class="kpi"><div class="k">AI 识别帧率 / 耗时</div><div class="v green" id="kpiAi">--</div></div>
           <div class="kpi"><div class="k">单帧 JPEG 体积</div><div class="v" id="kpiKb">--</div></div>
           <div class="kpi"><div class="k">ArUco / 处理耗时</div><div class="v gold" id="kpiAruco">--</div></div>
+        </div>
+      </section>
+
+      <section class="card" id="thermalCard" style="border-color: rgba(255, 173, 102, 0.34);">
+        <div class="section-title">
+          <span style="color: #ffad66;">温度监听与散热减负</span>
+          <span id="thermalLevelBadge" style="color: var(--green); font-weight: 600;">温度正常</span>
+        </div>
+        <div class="ai-summary">
+          <div class="ai-row">
+            <div class="ai-row-head">
+              <b>SHUNCCM 摄像头（热模型估温）</b>
+              <span id="camTempText" style="color: var(--cyan); font-weight: 700;">-- °C</span>
+            </div>
+            <div class="expr-item" style="grid-template-columns: 44px 1fr 48px; margin-bottom:4px;">
+              <span>温升</span>
+              <div class="bar-track"><div id="barCamTemp" class="bar-fill" style="background:linear-gradient(90deg,#30f28b,#ffcb45,#ff5566)"></div></div>
+              <span id="camEqText">稳态--</span>
+            </div>
+            <div id="camThermalMeta" style="color: var(--muted);">工况：-- · 连续拉流 --</div>
+          </div>
+
+          <div class="ai-row">
+            <div class="ai-row-head">
+              <b id="gpuNameLabel">本机 GPU（实测） & CPU</b>
+              <span id="gpuTempText" style="color: var(--green); font-weight: 700;">-- °C</span>
+            </div>
+            <div class="stat-line" style="margin-top: 2px;">
+              <span>GPU 负载/功耗 <b id="gpuLoadText">--</b></span>
+              <span>CPU 占用 <b id="cpuLoadText">--%</b></span>
+            </div>
+          </div>
+
+          <canvas id="thermalCanvas" class="mini-canvas" width="350" height="62" title="橙线：摄像头估温 / 青线：GPU 实测温度"></canvas>
+
+          <div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:2px;">
+            <label style="font-size:11px; color:var(--muted); display:inline-flex; align-items:center; gap:4px;">
+              告警阈值
+              <select id="camCritSelect" class="ctrl-select" style="padding:2px 6px; font-size:11px;">
+                <option value="52">52°C（保守）</option>
+                <option value="58">58°C（均衡）</option>
+                <option value="60" selected>60°C（默认）</option>
+                <option value="65">65°C（宽松）</option>
+              </select>
+            </label>
+            <button id="btnThermalSound" style="padding:3px 8px; font-size:11px;" class="active">🔊 告警音：开</button>
+            <button id="btnNotifyPerm" style="padding:3px 8px; font-size:11px;">🔔 桌面通知</button>
+            <button id="btnTestAlert" style="padding:3px 8px; font-size:11px;">🔥 测试告警</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" style="border-color: rgba(48, 242, 139, 0.32);">
+        <div class="section-title">
+          <span style="color: var(--green);">绿点激光控鼠 · 闭环自校准</span>
+          <span id="laserScreenBadge" style="color: var(--gold); font-weight: 600;">搜索屏幕中</span>
+        </div>
+        <div class="ai-summary">
+          <div id="laserScreensRow" style="display:flex; flex-wrap:wrap; gap:6px;"></div>
+          <div class="ai-row">
+            <div class="ai-row-head">
+              <b>绿点激光 → 屏幕映射</b>
+              <span id="laserPosText" style="color: var(--green);">未检出绿点</span>
+            </div>
+            <div id="laserSubText" style="color: var(--muted);">对准电脑屏幕照射绿光即可自动移动鼠标</div>
+          </div>
+          <div class="ai-row">
+            <div class="ai-row-head">
+              <b>光标 ↔ 绿点 实时闭环自校准</b>
+              <span id="laserGapText" style="color: var(--cyan);">等待同框观测</span>
+            </div>
+            <div class="stat-line" style="margin-top: 2px;">
+              <span>伺服补偿 <b id="laserServoText">0, 0 px</b></span>
+              <span>校准锚点 <b id="laserAnchorsText">0 / 15</b> · RMSE <b id="laserRmseText">--</b></span>
+            </div>
+            <div id="laserSweepText" style="color: var(--muted); margin-top: 4px;">提示：若自动检屏不准，可点「一键 5 点自校准」或「手动框选 4 角」</div>
+          </div>
         </div>
       </section>
 
@@ -720,6 +907,8 @@
     const histCtx = histCanvas.getContext("2d");
     const focusCanvas = document.getElementById("focusCanvas");
     const focusCtx = focusCanvas.getContext("2d");
+    const thermalCanvas = document.getElementById("thermalCanvas");
+    const thermalCtx = thermalCanvas.getContext("2d");
     const viewStage = document.getElementById("viewStage");
     const viewportEl = document.getElementById("rgbPane");
     const depthPaneEl = document.getElementById("depthPane");
@@ -756,13 +945,33 @@
       flip_h: false,
       flip_v: false,
       face_enabled: true,
-      pose_enabled: true,
+      pose_enabled: false,
       hand_enabled: true,
       depth_enabled: true,
       depth_model: "midas",
       depth_colormap: "turbo",
       relay_to_hub: false,
+      laser_enabled: true,
+      laser_mouse_enabled: true,
+      laser_auto_calibrate: true,
+      laser_passive_detect: true,
+      laser_beacon_mode: "auto",
+      laser_monitor_index: 0,
+      laser_sensitivity: 1.0,
+      target_fps: 30,
+      camera_paused: false,
+      thermal_sound_enabled: true,
+      idle_sleep_enabled: false,
+      cam_crit_c: 60,
     };
+    const BASE_TITLE = document.title;
+    let lastAlertChimeTs = 0;
+    let lastNotifTs = 0;
+    let titleFlashTick = 0;
+    let manualPickActive = false;
+    let manualPickMonitorIdx = 0;
+    let manualPickPts = [];
+    let monitorsSyncedKey = "";
     let viewMode = "dual";
     let latestTelemetry = null;
     let lanUrl = location.origin;
@@ -824,7 +1033,10 @@
       btnRelay.classList.toggle("active-green", !!cfg.relay_to_hub);
 
       document.getElementById("btnFaceAi").classList.toggle("active", cfg.face_enabled !== false);
-      document.getElementById("btnPoseAi").classList.toggle("active-green", cfg.pose_enabled !== false);
+      const poseOn = !!cfg.pose_enabled;
+      const btnPose = document.getElementById("btnPoseAi");
+      btnPose.textContent = `肢体骨骼(33点)：${poseOn ? "开" : "关"}`;
+      btnPose.classList.toggle("active-green", poseOn);
       document.getElementById("btnHandAi").classList.toggle("active-gold", cfg.hand_enabled !== false);
 
       const depthOn = cfg.depth_enabled !== false;
@@ -853,6 +1065,74 @@
       if (cfg.cam_name) {
         document.getElementById("streamMeta").textContent =
           `${cfg.cam_name} (#${cfg.cam_index}) · ${cfg.resolution} · 实时零积压 MJPEG + WebSocket 遥测`;
+      }
+
+      // 同步激光控鼠与自校准按钮状态
+      const laserOn = cfg.laser_enabled !== false;
+      const btnLE = document.getElementById("btnLaserEnable");
+      btnLE.textContent = `屏幕与绿点：${laserOn ? "开" : "关"}`;
+      btnLE.classList.toggle("active-green", laserOn);
+
+      const mouseOn = cfg.laser_mouse_enabled !== false;
+      const btnLM = document.getElementById("btnLaserMouse");
+      btnLM.textContent = `鼠标跟随：${mouseOn ? "开" : "关"}`;
+      btnLM.classList.toggle("active", mouseOn);
+
+      const autoCal = cfg.laser_auto_calibrate !== false;
+      const btnLA = document.getElementById("btnLaserAutoCalib");
+      btnLA.textContent = `闭环自校准：${autoCal ? "开" : "关"}`;
+      btnLA.classList.toggle("active-gold", autoCal);
+
+      const rtDetect = cfg.laser_passive_detect !== false;
+      const btnRT = document.getElementById("btnLaserRealtime");
+      if (btnRT) {
+        btnRT.textContent = rtDetect ? "🔄 实时检屏：开" : "🔒 已精校锁定";
+        btnRT.classList.toggle("active-green", rtDetect);
+        btnRT.classList.toggle("active", !rtDetect);
+      }
+
+      const beaconSel = document.getElementById("laserBeaconSelect");
+      if (beaconSel && cfg.laser_beacon_mode) {
+        beaconSel.value = cfg.laser_beacon_mode;
+      }
+      const monSel = document.getElementById("laserMonitorSelect");
+      if (monSel && cfg.laser_monitor_index !== undefined) {
+        monSel.value = String(cfg.laser_monitor_index);
+      }
+      const btnSwp = document.getElementById("btnLaserSweep");
+      if (btnSwp) {
+        btnSwp.textContent = Number(cfg.laser_monitor_index) < 0 ? "双屏信标校准" : "5点信标校准";
+      }
+      if (cfg.laser_sensitivity !== undefined) {
+        const sVal = Number(cfg.laser_sensitivity);
+        document.getElementById("laserSensSlider").value = String(Math.round(sVal * 100));
+        document.getElementById("laserSensVal").textContent = `${sVal.toFixed(1)}×`;
+      }
+
+      // 同步散热减负与帧率限速按钮状态
+      document.querySelectorAll("#fpsGroup button").forEach((b) => {
+        b.classList.toggle("active", Number(b.dataset.fps) === Number(cfg.target_fps || 30));
+      });
+      const paused = !!cfg.camera_paused;
+      const btnPause = document.getElementById("btnPauseCamera");
+      btnPause.textContent = paused ? "▶ 恢复摄像头采集" : "⏸ 暂停摄像头降温";
+      btnPause.classList.toggle("active-green", paused);
+      btnPause.classList.toggle("danger", !paused);
+
+      const idleOn = !!cfg.idle_sleep_enabled;
+      const btnIdle = document.getElementById("btnIdleSleep");
+      btnIdle.textContent = `💤 空闲休眠：${idleOn ? "开" : "关"}`;
+      btnIdle.classList.toggle("active", idleOn);
+
+      const sndOn = cfg.thermal_sound_enabled !== false;
+      const btnSnd = document.getElementById("btnThermalSound");
+      btnSnd.textContent = `🔊 告警音：${sndOn ? "开" : "关"}`;
+      btnSnd.classList.toggle("active", sndOn);
+
+      const critSel = document.getElementById("camCritSelect");
+      if (critSel && cfg.cam_crit_c !== undefined) {
+        const v = String(Math.round(Number(cfg.cam_crit_c)));
+        if ([...critSel.options].some((o) => o.value === v)) critSel.value = v;
       }
     }
 
@@ -962,6 +1242,262 @@
       focusHistory.length = 0;
       showToast("已清零 5 区对焦峰值");
     };
+
+    // 散热减负与温度监听交互绑定
+    function playOverheatChime() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const now = ctx.currentTime;
+        [880, 1175].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(freq, now + idx * 0.18);
+          gain.gain.setValueAtTime(0.001, now + idx * 0.18);
+          gain.gain.exponentialRampToValueAtTime(0.14, now + idx * 0.18 + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.18 + 0.16);
+          osc.connect(gain).connect(ctx.destination);
+          osc.start(now + idx * 0.18);
+          osc.stop(now + idx * 0.18 + 0.17);
+        });
+      } catch (e) {}
+    }
+
+    async function applyCoolPreset() {
+      try {
+        const res = await fetch("/api/vision/thermal/cool_preset", { method: "POST" });
+        const data = await res.json();
+        if (data.ok && data.config) syncConfigUI(data.config);
+        showToast("已切换降温减负档：480P·15fps，已关重负载 AI/深度（保留激光控鼠）");
+      } catch (e) {
+        showToast("切换降温减负失败");
+      }
+    }
+    async function toggleCameraPause(forcePaused = null) {
+      const target = forcePaused !== null ? !!forcePaused : !currentConfig.camera_paused;
+      try {
+        const res = await fetch("/api/vision/thermal/pause", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ paused: target }),
+        });
+        const data = await res.json();
+        if (data.ok && data.config) syncConfigUI(data.config);
+        showToast(target ? "已释放 USB 摄像头进入物理降温休眠" : "已唤醒摄像头恢复采集");
+      } catch (e) {
+        showToast("暂停/恢复摄像头失败");
+      }
+    }
+
+    document.getElementById("btnCoolPreset").onclick = applyCoolPreset;
+    document.getElementById("bannerCoolBtn").onclick = applyCoolPreset;
+    document.getElementById("btnPauseCamera").onclick = () => toggleCameraPause();
+    document.getElementById("bannerPauseBtn").onclick = () => toggleCameraPause(true);
+    document.getElementById("bannerMuteBtn").onclick = () => {
+      postConfig({ thermal_sound_enabled: false });
+      showToast("已静音高温提示音（仍保留视觉告警条）");
+    };
+    document.getElementById("btnAiOff").onclick = async () => {
+      try {
+        const res = await fetch("/api/vision/thermal/ai_off", { method: "POST" });
+        const data = await res.json();
+        if (data.ok && data.config) syncConfigUI(data.config);
+        showToast("已关闭 MediaPipe AI 与单目深度，大幅降低本机 CPU 占用");
+      } catch (e) {
+        showToast("关闭 AI 失败");
+      }
+    };
+    document.getElementById("btnFullPreset").onclick = async () => {
+      try {
+        const res = await fetch("/api/vision/thermal/full_preset", { method: "POST" });
+        const data = await res.json();
+        if (data.ok && data.config) syncConfigUI(data.config);
+        showToast("已恢复全性能模式：720P·30fps + AI + 深度全开");
+      } catch (e) {
+        showToast("恢复全性能失败");
+      }
+    };
+    document.querySelectorAll("#fpsGroup button").forEach((btn) => {
+      btn.onclick = () => {
+        const fps = Number(btn.dataset.fps);
+        postConfig({ target_fps: fps });
+        showToast(`已将帧率上限设为 ${fps} FPS`);
+      };
+    });
+    document.getElementById("btnIdleSleep").onclick = () => {
+      const next = !currentConfig.idle_sleep_enabled;
+      postConfig({ idle_sleep_enabled: next });
+      showToast(next ? "已开启：无页面连接 90 秒后自动释放摄像头降温" : "已关闭空闲自动休眠");
+    };
+    document.getElementById("btnThermalSound").onclick = () => {
+      const next = currentConfig.thermal_sound_enabled === false;
+      postConfig({ thermal_sound_enabled: next });
+      showToast(next ? "已开启高温告警提示音" : "已关闭高温告警提示音");
+    };
+    document.getElementById("camCritSelect").onchange = (e) => {
+      const crit = Number(e.target.value);
+      postConfig({ cam_crit_c: crit, cam_warn_c: Math.max(40, crit - 8) });
+      showToast(`摄像头高温告警阈值 -> ${crit}°C（预警 ${Math.max(40, crit - 8)}°C）`);
+    };
+    document.getElementById("btnNotifyPerm").onclick = async () => {
+      if (!("Notification" in window)) {
+        showToast("当前浏览器不支持桌面通知");
+        return;
+      }
+      const perm = await Notification.requestPermission();
+      showToast(perm === "granted" ? "已开启浏览器高温桌面弹窗通知" : "桌面通知权限未授予");
+    };
+    document.getElementById("btnTestAlert").onclick = async () => {
+      try {
+        await fetch("/api/vision/thermal/test_alert", { method: "POST" });
+        lastAlertChimeTs = 0;
+        showToast("已触发 12 秒模拟高温告警，可测试横幅与一键降温");
+      } catch (e) {
+        showToast("模拟告警失败");
+      }
+    };
+
+    // 激光控鼠与闭环自校准交互绑定
+    document.getElementById("btnLaserEnable").onclick = () => {
+      const next = currentConfig.laser_enabled === false;
+      postConfig({ laser_enabled: next });
+      showToast(next ? "已开启屏幕检测与绿点激光追踪" : "已暂停激光控鼠模块");
+    };
+    document.getElementById("btnLaserMouse").onclick = () => {
+      const next = currentConfig.laser_mouse_enabled === false;
+      postConfig({ laser_mouse_enabled: next });
+      showToast(next ? "已开启：绿点照射屏幕时自动移动鼠标" : "已暂停鼠标移动（保留画面检测）");
+    };
+    document.getElementById("btnLaserAutoCalib").onclick = () => {
+      const next = currentConfig.laser_auto_calibrate === false;
+      postConfig({ laser_auto_calibrate: next });
+      showToast(next ? "已开启：光标↔绿点实时闭环自校准" : "已关闭在线自校准");
+    };
+    document.getElementById("btnLaserArucoCal").onclick = async () => {
+      try {
+        const res = await fetch("/api/vision/laser/aruco_calibrate", { method: "POST" });
+        const data = await res.json();
+        if (data.ok) {
+          showToast("⚡ 正在双屏闪现 1 秒 ArUco 编码阵标识屏（支持大斜角与半入镜）...");
+        }
+      } catch (e) {
+        showToast("启动主动识屏校准失败");
+      }
+    };
+    document.getElementById("btnLaserRealtime").onclick = async () => {
+      const next = currentConfig.laser_passive_detect === false;
+      if (next && currentConfig.depth_enabled === false) {
+        await postConfig({ depth_enabled: true, laser_passive_detect: true });
+      } else {
+        await postConfig({ laser_passive_detect: next });
+      }
+      showToast(next ? "🔄 已开启实时检屏跟踪（移动镜头自动跟随，黑屏自动消框）" : "🔒 已暂停实时检屏，锁定当前屏幕坐标");
+    };
+    document.getElementById("btnLaserSweep").onclick = async () => {
+      try {
+        const res = await fetch("/api/vision/laser/sweep", { method: "POST" });
+        const data = await res.json();
+        const isAll = Number(currentConfig.laser_monitor_index) < 0;
+        if (data.ok) {
+          showToast(
+            isAll
+              ? "开始双屏主动光标信标自校准（约 5 秒，自动依次扫过两块屏幕）"
+              : "开始 5 点主动光标信标自校准（约 2.5 秒，请勿遮挡屏幕）"
+          );
+        }
+      } catch (e) {
+        showToast("启动自校准失败");
+      }
+    };
+    document.getElementById("btnLaserResetCalib").onclick = async () => {
+      try {
+        await fetch("/api/vision/laser/reset", { method: "POST" });
+        showToast("已重置自校准锚点、畸变残差与伺服补偿");
+      } catch (e) {
+        showToast("重置校准失败");
+      }
+    };
+    document.getElementById("laserMonitorSelect").onchange = (e) => {
+      const idx = Number(e.target.value);
+      if (!Number.isNaN(idx)) {
+        postConfig({ laser_monitor_index: idx });
+        showToast(idx < 0 ? "已切换为：全部双屏联动（自动跨屏）" : `已切换目标显示器 -> 仅显示器 #${idx + 1}`);
+      }
+    };
+    document.getElementById("laserBeaconSelect").onchange = (e) => {
+      postConfig({ laser_beacon_mode: e.target.value });
+      showToast(`光标信标模式 -> ${e.target.value}`);
+    };
+    document.getElementById("laserSensSlider").oninput = (e) => {
+      const v = Number(e.target.value) / 100.0;
+      document.getElementById("laserSensVal").textContent = `${v.toFixed(1)}×`;
+    };
+    document.getElementById("laserSensSlider").onchange = (e) => {
+      const v = Number(e.target.value) / 100.0;
+      postConfig({ laser_sensitivity: v });
+    };
+
+    const btnManualQuad = document.getElementById("btnLaserManualQuad");
+    const btnManualQuad2 = document.getElementById("btnLaserManualQuad2");
+    function setManualPickMode(on, monIdx = 0) {
+      manualPickActive = !!on;
+      manualPickMonitorIdx = Number(monIdx) || 0;
+      manualPickPts = [];
+      hudCanvas.classList.toggle("picking", manualPickActive);
+      btnManualQuad.classList.toggle("active-gold", manualPickActive && manualPickMonitorIdx === 0);
+      btnManualQuad2.classList.toggle("active-gold", manualPickActive && manualPickMonitorIdx === 1);
+      btnManualQuad.textContent = manualPickActive && manualPickMonitorIdx === 0 ? "屏#1 点选(0/4)" : "框选屏 #1";
+      btnManualQuad2.textContent = manualPickActive && manualPickMonitorIdx === 1 ? "屏#2 点选(0/4)" : "框选屏 #2";
+    }
+    btnManualQuad.onclick = () => {
+      if (manualPickActive && manualPickMonitorIdx === 0) {
+        setManualPickMode(false);
+        showToast("已取消手动框选");
+      } else {
+        setManualPickMode(true, 0);
+        showToast("请在左侧 RGB 画面依次点击【显示器 #1】4 个角（左上→右上→右下→左下）");
+      }
+    };
+    btnManualQuad2.onclick = () => {
+      if (manualPickActive && manualPickMonitorIdx === 1) {
+        setManualPickMode(false);
+        showToast("已取消手动框选");
+      } else {
+        setManualPickMode(true, 1);
+        showToast("请在左侧 RGB 画面依次点击【显示器 #2】4 个角（左上→右上→右下→左下）");
+      }
+    };
+    hudCanvas.addEventListener("click", async (ev) => {
+      if (!manualPickActive) return;
+      const rect = hudCanvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const cx = (ev.clientX - rect.left) * dpr;
+      const cy = (ev.clientY - rect.top) * dpr;
+      const vr = getVideoRect(latestTelemetry);
+      const nx = Math.max(0, Math.min(1, (cx - vr.x) / Math.max(1, vr.w)));
+      const ny = Math.max(0, Math.min(1, (cy - vr.y) / Math.max(1, vr.h)));
+      manualPickPts.push([Number(nx.toFixed(4)), Number(ny.toFixed(4))]);
+      const targetBtn = manualPickMonitorIdx === 1 ? btnManualQuad2 : btnManualQuad;
+      targetBtn.textContent = `屏#${manualPickMonitorIdx + 1} 点选(${manualPickPts.length}/4)`;
+      if (manualPickPts.length === 4) {
+        const chosen = manualPickPts.slice();
+        const mIdx = manualPickMonitorIdx;
+        setManualPickMode(false);
+        try {
+          const res = await fetch("/api/vision/laser/manual_quad", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ corners: chosen, monitor_index: mIdx }),
+          });
+          const data = await res.json();
+          if (data.ok) showToast(`已锁定【显示器 #${mIdx + 1}】手动框选的 4 个角！`);
+        } catch (e) {
+          showToast("提交手动 4 角失败");
+        }
+      }
+    });
     document.getElementById("btnSnapshot").onclick = async () => {
       try {
         const res = await fetch("/api/snapshot?save=1");
@@ -1389,6 +1925,175 @@
         hudCtx.restore();
       }
 
+      // 7. 多屏电脑显示器四边形、校准锚点、绿点激光与「光标↔绿点」偏差闭环可视化 HUD
+      const lz = data.laser;
+      if (lz && lz.enabled) {
+        hudCtx.save();
+        // 严格裁剪在视频画幅内，适配大斜角半入镜时角点落在画外的屏幕多边形
+        hudCtx.beginPath();
+        hudCtx.rect(vr.x, vr.y, vr.w, vr.h);
+        hudCtx.clip();
+        const screenPalette = ["#30f28b", "#2cf2ff", "#ffcb45", "#c48bff"];
+        const screensArr = Array.isArray(lz.screens) && lz.screens.length
+          ? lz.screens
+          : (lz.screen && lz.screen.quad ? [{ index: 0, ...lz.screen }] : []);
+        const activeMonIdx = lz.active_monitor_index;
+        screensArr.forEach((sc) => {
+          if (!sc || !Array.isArray(sc.quad) || sc.quad.length !== 4) return;
+          const baseCol = screenPalette[sc.index % screenPalette.length];
+          const isHit = activeMonIdx === sc.index && lz.laser && lz.laser.detected;
+          const isReady = !!(sc.locked || sc.ready);
+          const strokeCol = isReady ? baseCol : "#ffcb45";
+          const qPts = sc.quad.map((p) => [vr.x + p[0] * vr.w, vr.y + p[1] * vr.h]);
+          hudCtx.beginPath();
+          qPts.forEach((p, i) => (i === 0 ? hudCtx.moveTo(p[0], p[1]) : hudCtx.lineTo(p[0], p[1])));
+          hudCtx.closePath();
+          hudCtx.fillStyle = isHit ? "rgba(57, 255, 20, 0.11)" : (sc.index === 1 ? "rgba(44, 242, 255, 0.06)" : "rgba(48, 242, 139, 0.06)");
+          hudCtx.fill();
+          hudCtx.strokeStyle = strokeCol;
+          hudCtx.lineWidth = (isHit ? 2.8 : 2.0) * dpr;
+          if (!isReady) hudCtx.setLineDash([7 * dpr, 5 * dpr]);
+          hudCtx.stroke();
+          hudCtx.setLineDash([]);
+
+          const cLabels = ["TL", "TR", "BR", "BL"];
+          hudCtx.font = `700 ${10 * dpr}px ui-monospace, Menlo, monospace`;
+          qPts.forEach((p, idx) => {
+            if (p[0] >= vr.x && p[0] <= vr.x + vr.w && p[1] >= vr.y && p[1] <= vr.y + vr.h) {
+              hudCtx.fillStyle = strokeCol;
+              hudCtx.beginPath();
+              hudCtx.arc(p[0], p[1], 4.0 * dpr, 0, Math.PI * 2);
+              hudCtx.fill();
+              hudCtx.fillText(cLabels[idx], p[0] + 6 * dpr, p[1] - 5 * dpr);
+            }
+          });
+
+          const srcTag = sc.source === "aruco_active"
+            ? "主动ArUco"
+            : sc.source === "calibrated"
+              ? "信标校准"
+              : sc.source === "manual"
+                ? "手动锁屏"
+                : sc.source === "auto_rgbd"
+                  ? "RGB-D实时"
+                  : "实时检屏";
+          const modeTag = sc.locked ? " [LOCK]" : (lz.realtime_detect ? " [LIVE]" : "");
+          const sTag = `屏#${sc.index + 1} · ${srcTag}${modeTag}`;
+          const stw = hudCtx.measureText(sTag).width + 10 * dpr;
+          // 锚在可见角点或四角均值处，确保半入镜时标签也清晰可见
+          const visPt = qPts.find((p) => p[0] >= vr.x && p[0] <= vr.x + vr.w && p[1] >= vr.y && p[1] <= vr.y + vr.h)
+            || [(qPts[0][0] + qPts[1][0] + qPts[2][0] + qPts[3][0]) * 0.25, (qPts[0][1] + qPts[1][1] + qPts[2][1] + qPts[3][1]) * 0.25];
+          const lx = Math.max(vr.x + 6 * dpr, Math.min(vr.x + vr.w - stw - 6 * dpr, visPt[0]));
+          const ly = Math.max(vr.y + 28 * dpr, Math.min(vr.y + vr.h - 22 * dpr, visPt[1] - 20 * dpr));
+          hudCtx.fillStyle = "rgba(6, 12, 18, 0.86)";
+          hudCtx.fillRect(lx, ly, stw, 16 * dpr);
+          hudCtx.fillStyle = strokeCol;
+          hudCtx.fillText(sTag, lx + 5 * dpr, ly + 11.5 * dpr);
+        });
+
+        // 已收集的在线自校准空间锚点
+        const cal = lz.calibration;
+        if (cal && Array.isArray(cal.anchors_cam)) {
+          hudCtx.fillStyle = "rgba(44, 242, 255, 0.72)";
+          cal.anchors_cam.forEach((pt) => {
+            hudCtx.beginPath();
+            hudCtx.arc(vr.x + pt[0] * vr.w, vr.y + pt[1] * vr.h, 3 * dpr, 0, Math.PI * 2);
+            hudCtx.fill();
+          });
+        }
+
+        // 观测到的真实显示器光标位置（品红菱形）
+        const curObs = lz.cursor && lz.cursor.observed_cam;
+        let obsPx = null;
+        if (Array.isArray(curObs) && curObs.length === 2) {
+          obsPx = [vr.x + curObs[0] * vr.w, vr.y + curObs[1] * vr.h];
+          const r = 8 * dpr;
+          hudCtx.strokeStyle = "#ff3df0";
+          hudCtx.lineWidth = 2.0 * dpr;
+          hudCtx.beginPath();
+          hudCtx.moveTo(obsPx[0], obsPx[1] - r);
+          hudCtx.lineTo(obsPx[0] + r, obsPx[1]);
+          hudCtx.lineTo(obsPx[0], obsPx[1] + r);
+          hudCtx.lineTo(obsPx[0] - r, obsPx[1]);
+          hudCtx.closePath();
+          hudCtx.stroke();
+          hudCtx.font = `700 ${10 * dpr}px ui-monospace, Menlo, monospace`;
+          hudCtx.fillStyle = "#ff66f5";
+          hudCtx.fillText("CURSOR", obsPx[0] + 10 * dpr, obsPx[1] + 4 * dpr);
+        }
+
+        // 检测到的绿点激光（用高对比亮橙金色准星，彻底避免前端往屏幕画亮绿色导致摄像头自激误判！）
+        const lDot = lz.laser;
+        let laserPx = null;
+        if (lDot && lDot.detected && Array.isArray(lDot.cam_pos)) {
+          laserPx = [vr.x + lDot.cam_pos[0] * vr.w, vr.y + lDot.cam_pos[1] * vr.h];
+          hudCtx.strokeStyle = "#ff9f1c";
+          hudCtx.lineWidth = 2.2 * dpr;
+          hudCtx.beginPath();
+          hudCtx.arc(laserPx[0], laserPx[1], 11 * dpr, 0, Math.PI * 2);
+          hudCtx.moveTo(laserPx[0] - 17 * dpr, laserPx[1]);
+          hudCtx.lineTo(laserPx[0] + 17 * dpr, laserPx[1]);
+          hudCtx.moveTo(laserPx[0], laserPx[1] - 17 * dpr);
+          hudCtx.lineTo(laserPx[0], laserPx[1] + 17 * dpr);
+          hudCtx.stroke();
+
+          const lText = lDot.screen_px
+            ? `LASER (${lDot.screen_px[0]}, ${lDot.screen_px[1]})`
+            : "LASER";
+          hudCtx.font = `700 ${10.5 * dpr}px ui-monospace, Menlo, monospace`;
+          const ltw = hudCtx.measureText(lText).width + 10 * dpr;
+          hudCtx.fillStyle = "rgba(6, 12, 18, 0.86)";
+          hudCtx.fillRect(laserPx[0] + 12 * dpr, laserPx[1] - 18 * dpr, ltw, 16 * dpr);
+          hudCtx.fillStyle = "#ff9f1c";
+          hudCtx.fillText(lText, laserPx[0] + 17 * dpr, laserPx[1] - 6.5 * dpr);
+        }
+
+        // 同框观测到光标与绿点时，绘制实时偏移向量连线
+        if (obsPx && laserPx && cal && Array.isArray(cal.gap_px)) {
+          hudCtx.strokeStyle = "#ffcb45";
+          hudCtx.lineWidth = 2.0 * dpr;
+          hudCtx.setLineDash([4 * dpr, 3 * dpr]);
+          hudCtx.beginPath();
+          hudCtx.moveTo(obsPx[0], obsPx[1]);
+          hudCtx.lineTo(laserPx[0], laserPx[1]);
+          hudCtx.stroke();
+          hudCtx.setLineDash([]);
+          const mx = (obsPx[0] + laserPx[0]) * 0.5;
+          const my = (obsPx[1] + laserPx[1]) * 0.5;
+          const gText = `Δ(${cal.gap_px[0]}, ${cal.gap_px[1]})px`;
+          hudCtx.font = `700 ${10 * dpr}px ui-monospace, Menlo, monospace`;
+          hudCtx.fillStyle = "#ffcb45";
+          hudCtx.fillText(gText, mx + 6 * dpr, my - 6 * dpr);
+        }
+        hudCtx.restore();
+      }
+
+      // 手动框选 4 角模式预览
+      if (manualPickActive && manualPickPts.length > 0) {
+        hudCtx.save();
+        hudCtx.strokeStyle = "#ffcb45";
+        hudCtx.fillStyle = "#ffcb45";
+        hudCtx.lineWidth = 2 * dpr;
+        hudCtx.beginPath();
+        manualPickPts.forEach((p, idx) => {
+          const px = vr.x + p[0] * vr.w;
+          const py = vr.y + p[1] * vr.h;
+          if (idx === 0) hudCtx.moveTo(px, py);
+          else hudCtx.lineTo(px, py);
+        });
+        hudCtx.stroke();
+        manualPickPts.forEach((p, idx) => {
+          const px = vr.x + p[0] * vr.w;
+          const py = vr.y + p[1] * vr.h;
+          hudCtx.beginPath();
+          hudCtx.arc(px, py, 5.5 * dpr, 0, Math.PI * 2);
+          hudCtx.fill();
+          hudCtx.font = `700 ${11 * dpr}px ui-monospace, Menlo, monospace`;
+          hudCtx.fillText(`#${idx + 1}`, px + 7 * dpr, py - 5 * dpr);
+        });
+        hudCtx.restore();
+      }
+
       drawDepthOverlay(data, dpr);
       requestAnimationFrame(drawHudOverlay);
     }
@@ -1545,6 +2250,59 @@
       focusCtx.stroke();
     }
 
+    function drawThermalChart(history, warnC, critC) {
+      const w = thermalCanvas.width;
+      const h = thermalCanvas.height;
+      thermalCtx.clearRect(0, 0, w, h);
+      if (!Array.isArray(history) || history.length < 2) return;
+      const minT = 20;
+      const maxT = Math.max(75, critC + 10);
+      const mapY = (t) => h - 5 - ((Math.max(minT, Math.min(maxT, t)) - minT) / (maxT - minT)) * (h - 10);
+
+      // 高温告警参考虚线
+      const cy = mapY(critC);
+      thermalCtx.strokeStyle = "rgba(255, 85, 102, 0.55)";
+      thermalCtx.setLineDash([4, 4]);
+      thermalCtx.beginPath();
+      thermalCtx.moveTo(0, cy);
+      thermalCtx.lineTo(w, cy);
+      thermalCtx.stroke();
+      thermalCtx.setLineDash([]);
+
+      // GPU 实测温度曲线（青色）
+      thermalCtx.strokeStyle = "#2cf2ff";
+      thermalCtx.lineWidth = 1.6;
+      thermalCtx.beginPath();
+      let startedGpu = false;
+      history.forEach((pt, idx) => {
+        if (pt.gpu == null) return;
+        const x = (idx / Math.max(1, history.length - 1)) * w;
+        const y = mapY(pt.gpu);
+        if (!startedGpu) { thermalCtx.moveTo(x, y); startedGpu = true; }
+        else thermalCtx.lineTo(x, y);
+      });
+      if (startedGpu) thermalCtx.stroke();
+
+      // 摄像头估温曲线（橙色）
+      thermalCtx.strokeStyle = "#ffad66";
+      thermalCtx.lineWidth = 2;
+      thermalCtx.beginPath();
+      history.forEach((pt, idx) => {
+        const x = (idx / Math.max(1, history.length - 1)) * w;
+        const y = mapY(pt.cam || 25);
+        if (idx === 0) thermalCtx.moveTo(x, y);
+        else thermalCtx.lineTo(x, y);
+      });
+      thermalCtx.stroke();
+    }
+
+    function formatDuration(sec) {
+      const s = Math.max(0, Math.floor(Number(sec || 0)));
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      return m > 0 ? `${m}分${r}秒` : `${r}秒`;
+    }
+
     function handleTelemetry(msg) {
       latestTelemetry = msg;
       const now = performance.now();
@@ -1563,6 +2321,194 @@
       document.getElementById("kpiKb").textContent = `${msg.perf.jpeg_kb.toFixed(1)} KB`;
       document.getElementById("kpiAruco").textContent = `${msg.aruco.count}个 / ${msg.perf.process_ms.toFixed(1)}ms`;
       document.getElementById("wsClientsText").textContent = `${msg.perf.ws_clients} 端在线`;
+
+      // 更新温度监听、高温告警横幅与桌面/音效提醒
+      const th = msg.thermal;
+      if (th && th.camera) {
+        const camT = Number(th.camera.est_temp_c || 0);
+        const eqT = Number(th.camera.target_eq_c || 0);
+        const gpuT = th.host && th.host.gpu_temp_c != null ? Number(th.host.gpu_temp_c) : null;
+        const cpuU = th.host && th.host.cpu_util_pct != null ? Number(th.host.cpu_util_pct) : null;
+        const lvl = th.level || "normal";
+        const critC = Number((th.config && th.config.cam_crit_c) || 60);
+        const warnC = Number((th.config && th.config.cam_warn_c) || 52);
+
+        const badge = document.getElementById("thermalBadge");
+        badge.classList.remove("thermal-warm", "thermal-high", "thermal-critical");
+        if (lvl !== "normal") badge.classList.add(`thermal-${lvl}`);
+        document.getElementById("thermalBadgeText").textContent =
+          gpuT != null ? `相机 ~${camT.toFixed(1)}°C · GPU ${gpuT.toFixed(0)}°C` : `相机 ~${camT.toFixed(1)}°C`;
+
+        const lvlMap = {
+          normal: ["温度正常", "var(--green)"],
+          warm: ["轻微温热", "var(--gold)"],
+          high: ["温度偏高 · 建议减负", "#ffad66"],
+          critical: ["🔥 过热告警！", "var(--red)"],
+        };
+        const [lvlText, lvlCol] = lvlMap[lvl] || lvlMap.normal;
+        const lvlEl = document.getElementById("thermalLevelBadge");
+        lvlEl.textContent = th.camera.paused ? "❄ 已休眠降温中" : lvlText;
+        lvlEl.style.color = th.camera.paused ? "var(--cyan)" : lvlCol;
+
+        document.getElementById("camTempText").textContent = `~${camT.toFixed(1)} °C`;
+        document.getElementById("camTempText").style.color = lvlCol;
+        const barPct = Math.max(4, Math.min(100, ((camT - 22) / 48) * 100));
+        document.getElementById("barCamTemp").style.width = `${barPct.toFixed(0)}%`;
+        document.getElementById("camEqText").textContent = `稳态~${eqT.toFixed(0)}°C`;
+        document.getElementById("camThermalMeta").textContent = th.camera.paused
+          ? `已休眠 ${formatDuration(th.camera.paused_sec)} · USB 硬件已释放冷却`
+          : `工况：${th.camera.workload_label} · 连续拉流 ${formatDuration(th.camera.active_sec)}`;
+
+        if (th.host && th.host.gpu_name) {
+          document.getElementById("gpuNameLabel").textContent = `${th.host.gpu_name.replace("NVIDIA GeForce ", "")}（实测）& CPU`;
+        }
+        document.getElementById("gpuTempText").textContent = gpuT != null ? `${gpuT.toFixed(0)} °C` : "--";
+        document.getElementById("gpuLoadText").textContent =
+          th.host && th.host.gpu_util_pct != null
+            ? `${th.host.gpu_util_pct}% / ${th.host.gpu_power_w != null ? th.host.gpu_power_w + "W" : "--"}`
+            : "--";
+        document.getElementById("cpuLoadText").textContent = cpuU != null ? `${cpuU.toFixed(0)}%` : "--%";
+        drawThermalChart(th.history, warnC, critC);
+
+        const banner = document.getElementById("overheatBanner");
+        const isAlert = (lvl === "high" || lvl === "critical") && Array.isArray(th.alerts) && th.alerts.length > 0;
+        banner.classList.toggle("show", isAlert);
+        banner.classList.toggle("critical", lvl === "critical");
+        if (isAlert) {
+          document.getElementById("overheatMsg").textContent = `🔥 ${th.alerts.join(" ｜ ")}`;
+          const nowMs = Date.now();
+          if (currentConfig.thermal_sound_enabled !== false && nowMs - lastAlertChimeTs > 45000) {
+            lastAlertChimeTs = nowMs;
+            playOverheatChime();
+          }
+          if ("Notification" in window && Notification.permission === "granted" && nowMs - lastNotifTs > 60000) {
+            lastNotifTs = nowMs;
+            try {
+              new Notification("NyxCube 温度过高提醒", { body: th.alerts[0] });
+            } catch (e) {}
+          }
+          titleFlashTick++;
+          document.title = titleFlashTick % 2 === 0 ? `🔥 [${camT.toFixed(0)}°C] 温度过高 - NyxCube` : BASE_TITLE;
+        } else if (document.title !== BASE_TITLE) {
+          document.title = BASE_TITLE;
+        }
+      }
+
+      // 更新绿点激光控鼠与闭环自校准卡片（支持多屏独立状态）
+      const lz = msg.laser;
+      if (lz) {
+        if (Array.isArray(lz.monitors) && lz.monitors.length) {
+          const mKey = lz.monitors.map((m) => `${m.index}:${m.width}x${m.height}`).join("|");
+          if (mKey !== monitorsSyncedKey) {
+            monitorsSyncedKey = mKey;
+            const monSel = document.getElementById("laserMonitorSelect");
+            monSel.innerHTML = "";
+            if (lz.monitors.length > 1) {
+              const allOpt = document.createElement("option");
+              allOpt.value = "-1";
+              allOpt.textContent = `全部双屏联动（自动跨屏 · 共 ${lz.monitors.length} 屏）`;
+              monSel.appendChild(allOpt);
+            }
+            lz.monitors.forEach((m) => {
+              const opt = document.createElement("option");
+              opt.value = String(m.index);
+              opt.textContent = `仅 ${m.name}`;
+              monSel.appendChild(opt);
+            });
+            monSel.value = String(
+              currentConfig.laser_monitor_index !== undefined
+                ? currentConfig.laser_monitor_index
+                : (lz.monitors.length > 1 ? -1 : 0)
+            );
+            document.getElementById("btnLaserManualQuad2").style.display = lz.monitors.length > 1 ? "" : "none";
+          }
+        }
+        const screensList = Array.isArray(lz.screens) ? lz.screens : [];
+        const readyCnt = Number(lz.ready_screens_count || 0);
+        const scBadge = document.getElementById("laserScreenBadge");
+        if (!lz.enabled) {
+          scBadge.textContent = "已暂停";
+          scBadge.style.color = "var(--muted)";
+        } else if (readyCnt > 0) {
+          const dTag = lz.realtime_detect ? "实时跟踪" : "精校锁定";
+          scBadge.textContent = `${readyCnt}/${screensList.length || 1} 屏就绪（${dTag}）`;
+          scBadge.style.color = "var(--green)";
+        } else {
+          scBadge.textContent = lz.realtime_detect ? "实时搜屏中..." : "等待锁屏/校准";
+          scBadge.style.color = "var(--gold)";
+        }
+
+        const screensRow = document.getElementById("laserScreensRow");
+        if (screensRow && screensList.length) {
+          screensRow.innerHTML = screensList
+            .map((s) => {
+              const cls = s.ready ? (s.index === 0 ? "pill green" : "pill") : "pill gold";
+              const stTxt = s.ready
+                ? (s.source === "aruco_active"
+                    ? `主动ArUco${s.rmse_px != null ? " " + s.rmse_px + "px" : ""}`
+                    : s.source === "calibrated"
+                      ? `校准${s.rmse_px != null ? " " + s.rmse_px + "px" : ""}`
+                      : s.source === "auto_rgbd"
+                        ? "RGB-D锁屏"
+                        : s.source === "manual"
+                          ? "手动锁屏"
+                          : "自动锁屏")
+                : "未锁定";
+              const hitMark = lz.active_monitor_index === s.index && lz.laser && lz.laser.detected ? " 🎯" : "";
+              return `<span class="${cls}">屏#${s.index + 1} · ${stTxt}${hitMark}</span>`;
+            })
+            .join("");
+        }
+
+        const ld = lz.laser || {};
+        const lpText = document.getElementById("laserPosText");
+        const lsText = document.getElementById("laserSubText");
+        if (ld.detected && ld.cam_pos) {
+          const hitTag = ld.monitor_index != null ? `屏#${ld.monitor_index + 1} ` : "";
+          lpText.textContent = ld.screen_px
+            ? `${hitTag}(${ld.screen_px[0]}, ${ld.screen_px[1]})`
+            : `画面 (${ld.cam_pos[0].toFixed(3)}, ${ld.cam_pos[1].toFixed(3)})`;
+          lsText.textContent = ld.moved_mouse
+            ? `已驱动鼠标到位 · 置信度 ${(ld.confidence * 100).toFixed(0)}%`
+            : readyCnt > 0
+              ? `已锁定绿点（${lz.mouse_enabled ? "死区防抖保持" : "鼠标跟随已关"}）`
+              : "已检测到绿点，等待锁定屏幕后开始控鼠";
+        } else {
+          lpText.textContent = "未检出绿点";
+          lsText.textContent = readyCnt > 0
+            ? `已锁定 ${readyCnt} 块显示器 · 照射任意已锁屏幕即可跨屏控鼠`
+            : "点击「⚡ 1秒主动识屏校准」，大斜角/倒置/半截入镜也能瞬间锁屏（绝不认错窗户）";
+        }
+
+        const cal = lz.calibration || {};
+        const gapEl = document.getElementById("laserGapText");
+        if (Array.isArray(cal.gap_px) && cal.gap_dist_px != null) {
+          gapEl.textContent = `Δ(${cal.gap_px[0]}, ${cal.gap_px[1]})px · 距 ${cal.gap_dist_px}px`;
+          gapEl.style.color = cal.gap_dist_px <= 12 ? "var(--green)" : "var(--gold)";
+        } else if (lz.cursor && lz.cursor.observed_cam) {
+          gapEl.textContent = "已捕获屏幕光标，等待绿点同框";
+          gapEl.style.color = "var(--cyan)";
+        } else {
+          gapEl.textContent = lz.auto_calibrate ? "待机（激光激活自动闭环）" : "自校准已关闭";
+          gapEl.style.color = "var(--muted)";
+        }
+
+        const sb = cal.servo_bias_px || [0, 0];
+        document.getElementById("laserServoText").textContent = `${sb[0] >= 0 ? "+" : ""}${sb[0]}, ${sb[1] >= 0 ? "+" : ""}${sb[1]} px`;
+        document.getElementById("laserAnchorsText").textContent = `${cal.anchors_count || 0} / 15${cal.has_poly ? " (含畸变校正)" : ""}`;
+        document.getElementById("laserRmseText").textContent = cal.rmse_px != null ? `${cal.rmse_px} px` : "--";
+        const sweepEl = document.getElementById("laserSweepText");
+        if (cal.sweep_active) {
+          sweepEl.textContent = `⚡ ${cal.sweep_status}（${Math.round((cal.sweep_progress || 0) * 100)}%）`;
+          sweepEl.style.color = "var(--gold)";
+        } else if (cal.sweep_status && cal.sweep_status !== "idle") {
+          sweepEl.textContent = `最近自校准：${cal.sweep_status}（在线更新 ${cal.auto_updates || 0} 次）`;
+          sweepEl.style.color = "var(--cyan)";
+        } else {
+          sweepEl.textContent = `在线自校准更新 ${cal.auto_updates || 0} 次 · 光标信标：${lz.beacon_visible ? "亮起" : "隐藏"}`;
+          sweepEl.style.color = "var(--muted)";
+        }
+      }
 
       // 更新 AI 面部 / 肢体 / 双手实时遥测卡片
       const fCnt = (msg.face && msg.face.count) || 0;
@@ -1607,8 +2553,11 @@
         if (!m.left_arm_raised && !m.right_arm_raised) pills.push(`<span class="pill green">常态站/坐姿</span>`);
         document.getElementById("poseTagsText").innerHTML = pills.join("");
       } else {
-        document.getElementById("poseMetaText").textContent = "未检出肢体";
-        document.getElementById("poseTagsText").textContent = "面向镜头露出上半身或全身即可追踪";
+        const poseEnabled = !!(msg.pose && msg.pose.enabled);
+        document.getElementById("poseMetaText").textContent = poseEnabled ? "未检出肢体" : "已关闭（可选开启）";
+        document.getElementById("poseTagsText").textContent = poseEnabled
+          ? "面向镜头露出上半身或全身即可追踪"
+          : "点击左侧「肢体骨骼(33点)」可随时开启骨架展示";
       }
 
       if (hCnt > 0) {

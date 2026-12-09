@@ -65,6 +65,12 @@ except Exception:
     HAS_ORT = False
 
 BASE_DIR = Path(__file__).resolve().parent
+if str(BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(BASE_DIR))
+
+from laser_screen_control import LaserScreenController  # noqa: E402
+from thermal_monitor import ThermalMonitor  # noqa: E402
+
 WEB_DIR = BASE_DIR / "web"
 MODELS_DIR = BASE_DIR / "models"
 SNAPSHOTS_DIR = BASE_DIR / "snapshots"
@@ -241,9 +247,61 @@ def discover_cameras_macos() -> list[dict[str, Any]]:
     return devices
 
 
+def discover_cameras_windows() -> list[dict[str, Any]]:
+    """Windows 下通过 PowerShell Get-PnpDevice 枚举视频采集设备（避免下拉框空白）"""
+    if sys.platform != "win32":
+        return []
+    try:
+        res = subprocess.run(
+            [
+                "powershell",
+                "-NoProfile",
+                "-Command",
+                "Get-PnpDevice -Class Camera,Image -Status OK | Select-Object FriendlyName,InstanceId | ConvertTo-Json -Compress",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=3.0,
+        )
+        if res.returncode != 0 or not res.stdout.strip():
+            return []
+        raw = json.loads(res.stdout)
+        items = raw if isinstance(raw, list) else [raw]
+        devices: list[dict[str, Any]] = []
+        for idx, item in enumerate(items):
+            name = str(item.get("FriendlyName") or f"Camera #{idx}")
+            inst = str(item.get("InstanceId") or "")
+            upper_name = name.upper()
+            is_shunccm = ("SHUNCCM" in upper_name) or ("VID_0C45" in inst.upper())
+            is_usb = inst.upper().startswith("USB\\")
+            devices.append(
+                {
+                    "index": idx,
+                    "name": name,
+                    "model_id": inst,
+                    "unique_id": inst,
+                    "role": "USB 摄像头" if is_usb else "视频设备",
+                    "is_shunccm": is_shunccm,
+                    "is_usb": is_usb,
+                    "is_continuity": False,
+                }
+            )
+        return devices
+    except Exception:
+        return []
+
+
+def discover_cameras() -> list[dict[str, Any]]:
+    if sys.platform == "darwin":
+        return discover_cameras_macos()
+    if sys.platform == "win32":
+        return discover_cameras_windows()
+    return []
+
+
 def resolve_default_camera() -> tuple[int, str, list[dict[str, Any]]]:
     """优先锁定 SHUNCCM / USB 摄像头，绝不默认连手机连续互通摄像头"""
-    devices = discover_cameras_macos()
+    devices = discover_cameras()
     env_idx = os.environ.get("NYXCUBE_CAM_INDEX")
     if env_idx is not None and env_idx.strip().isdigit():
         idx = int(env_idx.strip())
@@ -994,6 +1052,12 @@ class MonocularDepthEngine:
         with self._lock:
             return dict(self.latest_telemetry)
 
+    def get_latest_depth_norm(self) -> np.ndarray | None:
+        with self._lock:
+            if self.latest_depth_norm is None:
+                return None
+            return self.latest_depth_norm.copy()
+
     def _run_loop(self) -> None:
         mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
         std = np.array([0.229, 0.224, 0.225], dtype=np.float32)
@@ -1218,6 +1282,7 @@ class CameraVisionWorker:
             "width": 1280,
             "height": 720,
             "target_fps": 30,
+            "camera_paused": False,
             "rotate": 0,
             "flip_h": False,
             "flip_v": False,
@@ -1226,7 +1291,7 @@ class CameraVisionWorker:
             "aruco_marker_mm": 40.0,
             "motion_enabled": True,
             "face_enabled": True,
-            "pose_enabled": True,
+            "pose_enabled": False,
             "hand_enabled": True,
             "depth_enabled": True,
             "depth_model": "midas",
@@ -1250,16 +1315,25 @@ class CameraVisionWorker:
             "br": 0.0,
         }
 
-        # ArUco 4x4 检测器（复用对象避免每帧重新构造）
+        # ArUco 4x4 检测器（提高最小边长门槛，防止显示器密集代码/UI 误认成假 ArUco ID）
         self._aruco_dict = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
         self._aruco_params = cv2.aruco.DetectorParameters()
+        self._aruco_params.minMarkerPerimeterRate = 0.048
+        self._aruco_params.minCornerDistanceRate = 0.08
+        self._aruco_params.errorCorrectionRate = 0.35
         self._aruco_detector = cv2.aruco.ArucoDetector(self._aruco_dict, self._aruco_params)
         self.ai = MediaPipeVisionEngine()
         self.depth = MonocularDepthEngine()
+        self.laser = LaserScreenController(save_path=BASE_DIR / "recordings" / "laser_calibration.json")
+        self.thermal = ThermalMonitor()
+        self.config.update(self.laser.get_config())
+        self.config.update(self.thermal.get_config())
 
     def start(self) -> None:
         self.ai.start()
         self.depth.start()
+        self.laser.start()
+        self.thermal.start()
         if self._thread and self._thread.is_alive():
             return
         self._stop_event.clear()
@@ -1269,6 +1343,8 @@ class CameraVisionWorker:
     def stop(self) -> None:
         self.ai.stop()
         self.depth.stop()
+        self.laser.stop()
+        self.thermal.stop()
         self._stop_event.set()
         with self._frame_cond:
             self._frame_cond.notify_all()
@@ -1276,7 +1352,7 @@ class CameraVisionWorker:
             self._thread.join(timeout=2.5)
 
     def refresh_devices(self) -> list[dict[str, Any]]:
-        devs = discover_cameras_macos()
+        devs = discover_cameras()
         with self._lock:
             self.devices = devs
             return list(devs)
@@ -1327,6 +1403,13 @@ class CameraVisionWorker:
                 self.config["flip_v"] = bool(patch["flip_v"])
             if "jpeg_quality" in patch:
                 self.config["jpeg_quality"] = max(40, min(95, int(patch["jpeg_quality"])))
+            if "target_fps" in patch:
+                tfps = max(5, min(30, int(patch["target_fps"])))
+                if tfps != self.config["target_fps"]:
+                    self.config["target_fps"] = tfps
+                    need_reopen = True
+            if "camera_paused" in patch:
+                self.config["camera_paused"] = bool(patch["camera_paused"])
             if "aruco_enabled" in patch:
                 self.config["aruco_enabled"] = bool(patch["aruco_enabled"])
             if "aruco_marker_mm" in patch:
@@ -1355,6 +1438,34 @@ class CameraVisionWorker:
                 self.config["telemetry_hz"] = max(2, min(30, int(patch["telemetry_hz"])))
             if "relay_to_hub" in patch:
                 self.config["relay_to_hub"] = bool(patch["relay_to_hub"])
+
+            laser_keys = {
+                "laser_enabled",
+                "laser_mouse_enabled",
+                "laser_auto_calibrate",
+                "laser_passive_detect",
+                "laser_beacon_mode",
+                "laser_monitor_index",
+                "laser_sensitivity",
+                "laser_deadzone_px",
+            }
+            laser_patch = {k: v for k, v in patch.items() if k in laser_keys}
+            if laser_patch:
+                self.config.update(self.laser.update_config(laser_patch))
+
+            thermal_keys = {
+                "ambient_temp_c",
+                "cam_warn_c",
+                "cam_crit_c",
+                "gpu_warn_c",
+                "gpu_crit_c",
+                "thermal_sound_enabled",
+                "idle_sleep_enabled",
+                "idle_sleep_sec",
+            }
+            thermal_patch = {k: v for k, v in patch.items() if k in thermal_keys}
+            if thermal_patch:
+                self.config.update(self.thermal.update_config(thermal_patch))
 
             updated = dict(self.config)
 
@@ -1395,8 +1506,17 @@ class CameraVisionWorker:
                 "ws_clients": self.hub.client_count,
                 "config": dict(self.config),
                 "focus_peaks": dict(self.focus_peaks),
+                "thermal": self.thermal.status_payload(),
                 "telemetry": dict(self.latest_telemetry),
             }
+
+    @staticmethod
+    def _make_paused_jpeg(width: int = 640, height: int = 360) -> bytes | None:
+        img = np.full((height, width, 3), (18, 13, 9), dtype=np.uint8)
+        cv2.putText(img, "CAMERA SLEEPING / COOLING DOWN", (82, height // 2 - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.85, (140, 240, 120), 2, cv2.LINE_AA)
+        cv2.putText(img, "USB capture released to reduce heat - click Resume to wake", (78, height // 2 + 26), cv2.FONT_HERSHEY_SIMPLEX, 0.52, (165, 190, 215), 1, cv2.LINE_AA)
+        ok, buf = cv2.imencode(".jpg", img, [int(cv2.IMWRITE_JPEG_QUALITY), 80])
+        return buf.tobytes() if ok else None
 
     # --------------------------------------------------------------------------
     # 内部采集与视觉解算主循环
@@ -1452,9 +1572,93 @@ class CameraVisionWorker:
         prev_small_gray: np.ndarray | None = None
         last_telemetry_push = 0.0
         last_relay_push = 0.0
+        last_frame_proc_ts = 0.0
+        idle_since: float | None = None
+        paused_jpg_cache: bytes | None = None
+        last_paused_push = 0.0
 
         while not self._stop_event.is_set():
             cfg = self.get_config()
+            now_chk = time.perf_counter()
+
+            # 空闲自动休眠判断（无网页客户端且开启了空闲休眠时，自动释放摄像头降温）
+            auto_idle_paused = False
+            if bool(cfg.get("idle_sleep_enabled", False)) and not bool(cfg.get("camera_paused", False)):
+                if self.hub.client_count == 0:
+                    if idle_since is None:
+                        idle_since = now_chk
+                    elif (now_chk - idle_since) >= float(cfg.get("idle_sleep_sec", 90)):
+                        auto_idle_paused = True
+                else:
+                    idle_since = None
+            else:
+                idle_since = None
+
+            if bool(cfg.get("camera_paused", False)) or auto_idle_paused:
+                if cap is not None:
+                    cap.release()
+                    cap = None
+                    print("[Vision] 摄像头已释放进入降温休眠模式")
+                frame_times.clear()
+                prev_small_gray = None
+                self.thermal.update_camera_workload(
+                    streaming=False,
+                    paused=True,
+                    width=cfg["width"],
+                    height=cfg["height"],
+                    fps=0.0,
+                    ai_active=False,
+                    depth_active=False,
+                )
+                if paused_jpg_cache is None:
+                    paused_jpg_cache = self._make_paused_jpeg()
+                if now_chk - last_paused_push >= 0.5:
+                    last_paused_push = now_chk
+                    thermal_now = self.thermal.status_payload()
+                    with self._lock:
+                        self.connected = False
+                        self.last_error = None
+                        self.seq += 1
+                        if paused_jpg_cache is not None:
+                            self.latest_jpeg = paused_jpg_cache
+                        paused_tel = dict(self.latest_telemetry) if self.latest_telemetry else {
+                            "type": "vision_frame",
+                            "camera": {
+                                "index": cfg["cam_index"],
+                                "name": cfg["cam_name"],
+                                "width": cfg["width"],
+                                "height": cfg["height"],
+                                "rotate": cfg["rotate"],
+                                "flip_h": cfg["flip_h"],
+                                "flip_v": cfg["flip_v"],
+                            },
+                            "exposure": {"luma_mean": 0.0, "luma_std": 0.0, "p5": 0, "p50": 0, "p95": 0, "clipped_hi_pct": 0.0, "crushed_lo_pct": 0.0, "rgb": [0, 0, 0], "temporal_noise": 0.0},
+                            "focus": {"overall": 0.0, "center": 0.0, "tl": 0.0, "tr": 0.0, "bl": 0.0, "br": 0.0},
+                            "focus_peaks": dict(self.focus_peaks),
+                            "motion": {"enabled": False, "score": 0.0, "active": False, "centroid": None, "bbox": None},
+                            "aruco": {"enabled": False, "detect_ms": 0.0, "count": 0, "markers": []},
+                            "hist_32": [0.0] * 32,
+                        }
+                        paused_tel["ts"] = round(time.time(), 3)
+                        paused_tel["seq"] = self.seq
+                        paused_tel["perf"] = {
+                            "fps": 0.0,
+                            "process_ms": 0.0,
+                            "ai_fps": 0.0,
+                            "ai_ms": 0.0,
+                            "depth_fps": 0.0,
+                            "depth_ms": 0.0,
+                            "jpeg_kb": round(len(paused_jpg_cache) / 1024.0, 1) if paused_jpg_cache else 0.0,
+                            "ws_clients": self.hub.client_count,
+                        }
+                        paused_tel["thermal"] = thermal_now
+                        paused_tel["paused"] = True
+                        self.latest_telemetry = paused_tel
+                        self._frame_cond.notify_all()
+                    self.hub.publish_threadsafe(paused_tel)
+                time.sleep(0.15)
+                continue
+
             if cap is None or self._reopen_event.is_set():
                 self._reopen_event.clear()
                 if cap is not None:
@@ -1463,6 +1667,7 @@ class CameraVisionWorker:
                 prev_small_gray = None
                 cap = self._open_capture(cfg["cam_index"], cfg["width"], cfg["height"], cfg["target_fps"])
                 if cap is None:
+                    self.thermal.update_camera_workload(False, False, cfg["width"], cfg["height"], 0.0)
                     with self._lock:
                         self.connected = False
                         self.last_error = f"无法打开摄像头索引 {cfg['cam_index']}（{cfg['cam_name']}）"
@@ -1479,6 +1684,7 @@ class CameraVisionWorker:
             ret, raw_frame = cap.read()
             now = time.perf_counter()
             if not ret or raw_frame is None:
+                self.thermal.record_reconnect()
                 with self._lock:
                     self.connected = False
                     self.last_error = "摄像头读帧中断，正在重连..."
@@ -1486,6 +1692,14 @@ class CameraVisionWorker:
                 cap = None
                 time.sleep(0.5)
                 continue
+
+            # 软件帧率限速：当手动降帧率（如 15/10fps）而硬件仍以 30fps 输出时，主动节流跳过多余帧的后处理与推理
+            target_fps = max(5, min(30, int(cfg.get("target_fps", 30))))
+            if target_fps < 28:
+                min_frame_interval = 1.0 / float(target_fps)
+                if (now - last_frame_proc_ts) < min_frame_interval * 0.92:
+                    continue
+            last_frame_proc_ts = now
 
             try:
                 cfg = self.get_config()
@@ -1625,6 +1839,11 @@ class CameraVisionWorker:
                         aruco_info["count"] = len(markers_out)
                         aruco_info["markers"] = markers_out
 
+                # 5.5 多屏 RGB-D 深度平面检测 + 绿点激光笔跨屏控鼠 + 光标↔绿点闭环自校准
+                laser_sig = f"{cfg['cam_index']}_{w}x{h}_r{cfg['rotate']}_fh{int(cfg['flip_h'])}_fv{int(cfg['flip_v'])}"
+                depth_map_for_laser = self.depth.get_latest_depth_norm() if cfg["depth_enabled"] else None
+                laser_res = self.laser.process_frame(frame, laser_sig, depth_norm=depth_map_for_laser)
+
                 # 6. 编码 MJPEG 帧
                 ok_jpg, jpg_buf = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), cfg["jpeg_quality"]])
                 jpg_bytes = jpg_buf.tobytes() if ok_jpg else None
@@ -1636,6 +1855,18 @@ class CameraVisionWorker:
                     cap_fps = (len(frame_times) - 1) / span if span > 0 else 0.0
                 else:
                     cap_fps = 0.0
+
+                self.thermal.update_camera_workload(
+                    streaming=True,
+                    paused=False,
+                    width=w,
+                    height=h,
+                    fps=cap_fps if cap_fps > 0 else float(cfg.get("target_fps", 30)),
+                    temporal_noise=temporal_diff,
+                    ai_active=bool(cfg["face_enabled"] or cfg["pose_enabled"] or cfg["hand_enabled"]),
+                    depth_active=bool(cfg["depth_enabled"]),
+                )
+                thermal_res = self.thermal.status_payload()
 
                 with self._lock:
                     self.seq += 1
@@ -1688,6 +1919,9 @@ class CameraVisionWorker:
                         "pose": ai_res.get("pose"),
                         "hands": ai_res.get("hands"),
                         "depth": depth_res,
+                        "laser": laser_res,
+                        "thermal": thermal_res,
+                        "paused": False,
                         "hist_32": hist_norm,
                     }
 
@@ -1779,7 +2013,7 @@ app = FastAPI(title="NyxCube-50 Live Vision & Telemetry Service", lifespan=lifes
 
 @app.get("/")
 async def camera_page() -> FileResponse:
-    return FileResponse(WEB_DIR / "camera.html")
+    return FileResponse(WEB_DIR / "camera.html", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/favicon.ico")
@@ -1899,6 +2133,135 @@ async def update_vision_config(payload: dict[str, Any]) -> dict[str, Any]:
 async def reset_focus_peaks() -> dict[str, Any]:
     peaks = worker.reset_focus_peaks()
     return {"ok": True, "focus_peaks": peaks}
+
+
+@app.get("/api/vision/laser/status")
+async def laser_status() -> dict[str, Any]:
+    return {"ok": True, "laser": worker.laser.get_status_payload()}
+
+
+@app.post("/api/vision/laser/aruco_calibrate")
+async def laser_aruco_calibrate(payload: dict[str, Any] | None = None) -> dict[str, Any]:
+    """一键启动 1 秒主动多屏 ArUco 阵标识屏校准（支持大斜角/倒置/半入镜，100% 免疫窗户）"""
+    mon_idx = (payload or {}).get("monitor_index")
+    state = worker.laser.start_aruco_active_calibration(monitor_index=mon_idx)
+    return {"ok": True, "laser": state}
+
+
+@app.post("/api/vision/laser/sweep")
+async def laser_start_sweep(payload: dict[str, Any] | None = None) -> dict[str, Any]:
+    """一键启动双屏或指定单屏的主动光标信标自校准"""
+    mon_idx = (payload or {}).get("monitor_index")
+    state = worker.laser.start_auto_sweep(monitor_index=mon_idx)
+    return {"ok": True, "laser": state}
+
+
+@app.post("/api/vision/laser/redetect")
+async def laser_redetect_screen(payload: dict[str, Any] | None = None) -> dict[str, Any]:
+    """清空锁定并重新通过 RGB-D 深度平面自动检测显示器区域"""
+    mon_idx = (payload or {}).get("monitor_index")
+    state = worker.laser.trigger_redetect_screen(monitor_index=mon_idx)
+    return {"ok": True, "laser": state}
+
+
+@app.post("/api/vision/laser/manual_quad")
+async def laser_set_manual_quad(payload: dict[str, Any]) -> dict[str, Any]:
+    """手动指定某块显示器的 4 角归一化坐标 [[x,y], ...]"""
+    corners = (payload or {}).get("corners")
+    mon_idx = (payload or {}).get("monitor_index")
+    try:
+        state = worker.laser.set_manual_screen_quad(corners, monitor_index=mon_idx)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"ok": True, "laser": state}
+
+
+@app.post("/api/vision/laser/reset")
+async def laser_reset_calibration(payload: dict[str, Any] | None = None) -> dict[str, Any]:
+    """重置闭环自校准锚点、畸变残差与伺服偏置"""
+    mon_idx = (payload or {}).get("monitor_index")
+    state = worker.laser.reset_calibration(monitor_index=mon_idx)
+    return {"ok": True, "laser": state}
+
+
+@app.get("/api/vision/thermal/status")
+async def thermal_status() -> dict[str, Any]:
+    return {"ok": True, "thermal": worker.thermal.status_payload(), "config": worker.get_config()}
+
+
+@app.post("/api/vision/thermal/cool_preset")
+async def thermal_cool_preset() -> dict[str, Any]:
+    """一键降温减负：降到 480P @ 15fps，关闭重负载 AI 与单目深度，保留基础视图与激光控鼠"""
+    worker.thermal.clear_test_alert()
+    updated = worker.update_config(
+        {
+            "camera_paused": False,
+            "resolution": "640x480",
+            "target_fps": 15,
+            "jpeg_quality": 72,
+            "face_enabled": False,
+            "pose_enabled": False,
+            "hand_enabled": False,
+            "depth_enabled": False,
+            "aruco_enabled": False,
+        }
+    )
+    vision_hub.publish_threadsafe({"type": "config_updated", "config": updated})
+    return {"ok": True, "config": updated, "thermal": worker.thermal.status_payload()}
+
+
+@app.post("/api/vision/thermal/ai_off")
+async def thermal_ai_off() -> dict[str, Any]:
+    """一键关闭重负载 AI 与单目深度（保留当前分辨率、帧率与激光控鼠）"""
+    updated = worker.update_config(
+        {
+            "face_enabled": False,
+            "pose_enabled": False,
+            "hand_enabled": False,
+            "depth_enabled": False,
+        }
+    )
+    vision_hub.publish_threadsafe({"type": "config_updated", "config": updated})
+    return {"ok": True, "config": updated, "thermal": worker.thermal.status_payload()}
+
+
+@app.post("/api/vision/thermal/full_preset")
+async def thermal_full_preset() -> dict[str, Any]:
+    """恢复全性能模式：720P @ 30fps + MediaPipe AI + 单目深度全开"""
+    worker.thermal.clear_test_alert()
+    updated = worker.update_config(
+        {
+            "camera_paused": False,
+            "resolution": "1280x720",
+            "target_fps": 30,
+            "jpeg_quality": 82,
+            "face_enabled": True,
+            "pose_enabled": False,
+            "hand_enabled": True,
+            "depth_enabled": True,
+            "aruco_enabled": True,
+        }
+    )
+    vision_hub.publish_threadsafe({"type": "config_updated", "config": updated})
+    return {"ok": True, "config": updated, "thermal": worker.thermal.status_payload()}
+
+
+@app.post("/api/vision/thermal/pause")
+async def thermal_pause_camera(payload: dict[str, Any] | None = None) -> dict[str, Any]:
+    """暂停/恢复 USB 摄像头硬件采集（暂停立即 release 摄像头彻底物理降温）"""
+    paused = bool((payload or {}).get("paused", not worker.get_config().get("camera_paused", False)))
+    if paused:
+        worker.thermal.clear_test_alert()
+    updated = worker.update_config({"camera_paused": paused})
+    vision_hub.publish_threadsafe({"type": "config_updated", "config": updated})
+    return {"ok": True, "config": updated, "thermal": worker.thermal.status_payload()}
+
+
+@app.post("/api/vision/thermal/test_alert")
+async def thermal_test_alert() -> dict[str, Any]:
+    """模拟一次 12 秒高温告警，用于验证告警条、提示音与减负流程"""
+    state = worker.thermal.trigger_test_alert(12.0)
+    return {"ok": True, "thermal": state}
 
 
 @app.websocket("/ws/vision")
